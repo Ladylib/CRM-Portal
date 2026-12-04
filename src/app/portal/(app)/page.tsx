@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Section } from "@/components/section";
 import { Badge } from "@/components/ui/badge";
+import { formatMoney } from "@/features/billing/money";
+import { listMyInvoices } from "@/features/billing/server/service";
 import { ItemStatus } from "@/features/documents/components/request-list";
 import { listOutstandingItems } from "@/features/documents/server/requests";
 import { listMyClients, listMyJobs } from "@/features/portal/server/service";
@@ -14,13 +16,15 @@ export const metadata: Metadata = { title: "Home" };
 
 export default async function PortalHome() {
   const ctx = await requireClientPage();
-  const [clients, jobs, items, signatures] = await Promise.all([
+  const [clients, jobs, items, signatures, invoices] = await Promise.all([
     listMyClients(ctx),
     listMyJobs(ctx),
     listOutstandingItems(ctx),
     listMyPendingSignatures(ctx),
+    listMyInvoices(ctx),
   ]);
-  const todo = items.length + signatures.length;
+  const unpaid = invoices.filter((i) => i.status === "SENT" && i.outstandingCents > 0);
+  const todo = items.length + signatures.length + unpaid.length;
 
   return (
     <div className="grid gap-6">
@@ -35,6 +39,28 @@ export default async function PortalHome() {
               <p className="text-muted-foreground text-sm">You&apos;re all caught up.</p>
             ) : (
               <ul className="grid gap-2">
+                {unpaid.map((inv) => (
+                  <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span>
+                      Pay invoice <span className="font-medium">{inv.number}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {formatMoney(inv.outstandingCents, inv.currency)}
+                        {inv.dueDate ? ` · due ${formatDate(inv.dueDate)}` : ""}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {inv.displayStatus === "OVERDUE" && <Badge variant="destructive">Overdue</Badge>}
+                      <Link
+                        href={`/portal/invoices/${inv.id}`}
+                        aria-label={`View and pay invoice ${inv.number}`}
+                        className="font-medium underline underline-offset-4"
+                      >
+                        View and pay
+                      </Link>
+                    </span>
+                  </li>
+                ))}
                 {signatures.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span>

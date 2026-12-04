@@ -9,6 +9,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
   const nav = [
     { href: "/portal", label: "Home" },
     { href: "/portal/documents", label: "Documents" },
+    { href: "/portal/invoices", label: "Invoices" },
     { href: "/portal/messages", label: unread ? `Messages (${unread} unread)` : "Messages" },
   ];
   return (

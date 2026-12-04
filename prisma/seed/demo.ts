@@ -1,7 +1,8 @@
 import type { PrismaClient } from "../../src/generated/prisma/client";
 import type { ClientType, EngagementStatus, Role } from "../../src/generated/prisma/enums";
 import { defaultEngagementName, defaultPeriod, generateDeadlines } from "../../src/features/deadlines/engine";
-import { toIsoDate, todayIn } from "../../src/lib/dates";
+import { addDays, toIsoDate, todayIn } from "../../src/lib/dates";
+import { formatInvoiceNumber, invoiceTotals } from "../../src/features/billing/money";
 import { hashPassword } from "../../src/features/auth/server/password";
 import { blindIndex, encryptField } from "../../src/server/crypto";
 
@@ -183,6 +184,7 @@ export async function seedDemo(
 
   await seedEngagements(db, users, clientIds);
   await seedPortalDemo(db, users, clientIds);
+  await seedBillingDemo(db, users, clientIds);
   return { users, clientIds };
 }
 
@@ -297,6 +299,113 @@ async function seedPortalDemo(db: PrismaClient, users: Map<string, string>, clie
             body: "Hi John, we've started on your return. Did you have any income from property this year?",
           },
         },
+      },
+    });
+  }
+}
+
+type DemoInvoice = {
+  client: string;
+  form: string;
+  taxYear: number;
+  fee: { type: "FIXED" | "HOURLY"; cents: number };
+  /** Days ago it was issued; omitted = draft. */
+  issuedDaysAgo?: number;
+  paid?: boolean;
+};
+
+const DEMO_INVOICES: DemoInvoice[] = [
+  {
+    client: "Jones Family Trust",
+    form: "SA900",
+    taxYear: 2025,
+    fee: { type: "FIXED", cents: 90000 },
+    issuedDaysAgo: 60,
+    paid: true,
+  },
+  { client: "Jane Smith", form: "SA100", taxYear: 2025, fee: { type: "FIXED", cents: 45000 }, issuedDaysAgo: 45 },
+  { client: "John Smith", form: "SA100", taxYear: 2026, fee: { type: "FIXED", cents: 45000 }, issuedDaysAgo: 3 },
+  { client: "Smith Trading Ltd", form: "CT600", taxYear: 2026, fee: { type: "FIXED", cents: 150000 } },
+  { client: "Jones Family Trust", form: "SA900", taxYear: 2026, fee: { type: "HOURLY", cents: 12000 } },
+];
+
+/**
+ * Billing settings on demo jobs plus a paid, an overdue, a due and a draft invoice. Skipped when
+ * any invoice exists (idempotent). Numbers come from the same per-year counter as the app.
+ */
+async function seedBillingDemo(db: PrismaClient, users: Map<string, string>, clientIds: Map<string, string>) {
+  const createdById = users.get("partner@demo.test")!;
+  const today = todayIn(process.env.FIRM_TIMEZONE ?? "Europe/London");
+  const taxRateBps = Number(process.env.BILLING_TAX_RATE_BPS ?? 2000);
+  const currency = process.env.BILLING_CURRENCY ?? "GBP";
+  const hasInvoices = (await db.invoice.count()) > 0;
+
+  for (const d of DEMO_INVOICES) {
+    const job = await db.engagement.findFirst({
+      where: { clientId: clientIds.get(d.client)!, taxYear: d.taxYear, formType: { code: d.form } },
+    });
+    if (!job) continue;
+    await db.engagement.update({
+      where: { id: job.id },
+      data:
+        d.fee.type === "FIXED"
+          ? { billingType: "FIXED", fixedFeeCents: d.fee.cents }
+          : { billingType: "HOURLY", hourlyRateCents: d.fee.cents },
+    });
+    if (hasInvoices) continue;
+
+    const quantityHundredths = d.fee.type === "FIXED" ? 100 : 350;
+    const totals = invoiceTotals([{ quantityHundredths, unitPriceCents: d.fee.cents }], taxRateBps);
+    const issueDate = d.issuedDaysAgo === undefined ? null : addDays(today, -d.issuedDaysAgo);
+    let number: string | null = null;
+    if (issueDate) {
+      const year = issueDate.getUTCFullYear();
+      const counter = await db.invoiceCounter.upsert({
+        where: { year },
+        create: { year, lastNumber: 1 },
+        update: { lastNumber: { increment: 1 } },
+      });
+      number = formatInvoiceNumber(year, counter.lastNumber);
+    }
+    const sentAt = issueDate ? new Date(issueDate.getTime() + 10 * 3_600_000) : null;
+    await db.invoice.create({
+      data: {
+        number,
+        clientId: job.clientId,
+        engagementId: job.id,
+        status: !issueDate ? "DRAFT" : d.paid ? "PAID" : "SENT",
+        currency,
+        issueDate,
+        dueDate: issueDate ? addDays(issueDate, 30) : null,
+        subtotalCents: totals.subtotalCents,
+        taxRateBps,
+        taxCents: totals.taxCents,
+        totalCents: totals.totalCents,
+        amountPaidCents: d.paid ? totals.totalCents : 0,
+        sentAt,
+        paidAt: d.paid && issueDate ? addDays(issueDate, 12) : null,
+        createdById,
+        lines: {
+          create: {
+            kind: d.fee.type,
+            description: d.fee.type === "FIXED" ? `Fixed fee: ${job.name}` : `Trust administration: ${job.name}`,
+            quantity: (quantityHundredths / 100).toString(),
+            unitPriceCents: d.fee.cents,
+            amountCents: totals.amounts[0]!,
+          },
+        },
+        payments:
+          d.paid && issueDate
+            ? {
+                create: {
+                  provider: "manual",
+                  providerRef: `seed_${job.id}`,
+                  amountCents: totals.totalCents,
+                  status: "SUCCEEDED",
+                  paidAt: addDays(issueDate, 12),
+                },
+              }
+            : undefined,
       },
     });
   }
