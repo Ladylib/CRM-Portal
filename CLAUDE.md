@@ -36,7 +36,8 @@ Mailpit UI: http://localhost:8025 · MinIO S3 API: http://localhost:9000
 Demo logins (password = `SEED_PASSWORD` in .env): partner@demo.test and reviewer@demo.test (MFA
 pre-enrolled with `E2E_TOTP_SECRET`; two people so sign-off can be demoed), preparer@demo.test /
 admin@demo.test (enrol MFA on first login),
-client.smith@demo.test (John Smith + Smith Trading Ltd), client.jones@demo.test (Jones Family Trust).
+client.smith@demo.test (John Smith + Smith Trading Ltd; seeded document checklist and message),
+client.jones@demo.test (Jones Family Trust). Portal users sign in with a password only (no MFA yet).
 
 ## Version notes (newer than most training data)
 - **Next.js 16**: `src/proxy.ts` replaces middleware (Node runtime); request APIs (`headers()`,
@@ -68,6 +69,12 @@ src/integrations/     esign/, payments/, virus-scan/  (interface + stub implemen
 prisma/seed/jurisdictions/<code>.ts   jurisdiction data (forms, deadline rules, holidays)
 ```
 
+Portal features: `documents` (uploads, request checklists), `messages` (threads per job), `signatures`
+(`EsignProvider`), `portal` (access, invites, status tracker). Uploads go through server actions (10 MB,
+content-sniffed, sha256, key `clients/{clientId}/{year|general}/{category}/{uuid}`), then the virus-scan
+hook. E-sign events are idempotent through `WebhookEvent` and only move status forward.
+`STORAGE_DRIVER=memory` in integration tests; dev and e2e use MinIO.
+
 Request flow: **UI → server action / route handler → service → Prisma**.
 1. Parse input with the feature's Zod schema (never trust client input, including IDs).
 2. `const ctx = await getAuthContext()` — resolves user, role, and (for clients) accessible clientIds.
@@ -96,6 +103,9 @@ rejects a second login in the same 30s step).
 - Staff cannot access anything until MFA is enrolled.
 - IDs are cuids; never expose sequential IDs (invoice numbers are display-only).
 - Search params may carry names/emails (`?q=`); tax IDs are looked up only by POST (`findByTaxIdAction`).
+- Combine scopes with `AND: [filter, scope]`, never `{ id, ...scope }` (a spread scope overwrites `id`/`clientId`).
+- Job-level portal features go through `features/portal/server/access.ts`: `assertJobFeature` (staff need
+  `client:readSensitive`, so admins see no documents or messages) and `loadJob` (scoped; NotFound otherwise).
 
 ## Domain conventions
 - Jurisdiction rules are data (`Jurisdiction`, `TaxFormType`, `DeadlineRule`, `JurisdictionHoliday`).
