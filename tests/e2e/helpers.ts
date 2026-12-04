@@ -36,12 +36,14 @@ export async function freshTotp(): Promise<string> {
   return generateSync({ secret: TOTP_SECRET });
 }
 
-/** Signs in the MFA-enrolled demo partner. */
-export async function signInPartner(page: Page) {
-  await submitPassword(page, "/login", "partner@demo.test");
+/** Signs in an MFA-enrolled demo staff user (partner@ or reviewer@demo.test). */
+export async function signInStaff(page: Page, email: string) {
+  await submitPassword(page, "/login", email);
   const code = page.getByLabel("Authentication code");
   await expect(code).toBeFocused();
   await code.fill(await freshTotp());
   await page.getByRole("button", { name: "Verify" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 }
+
+export const signInPartner = (page: Page) => signInStaff(page, "partner@demo.test");

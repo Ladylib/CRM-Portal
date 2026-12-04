@@ -62,7 +62,14 @@ export function uniq(prefix = "T"): string {
 }
 
 /** Inserts a client directly (bypassing the service) for test setup. */
-export async function makeClient(opts: { type?: ClientType; name?: string; status?: "ACTIVE" | "ARCHIVED" } = {}) {
+export async function makeClient(
+  opts: {
+    type?: ClientType;
+    name?: string;
+    status?: "ACTIVE" | "ARCHIVED";
+    fiscalYearEnd?: { month: number; day: number };
+  } = {},
+) {
   const type = opts.type ?? "INDIVIDUAL";
   const name = opts.name ?? uniq("Client ");
   return db.client.create({
@@ -73,6 +80,8 @@ export async function makeClient(opts: { type?: ClientType; name?: string; statu
       firstName: type === "INDIVIDUAL" ? name : null,
       lastName: type === "INDIVIDUAL" ? "Test" : null,
       status: opts.status ?? "ACTIVE",
+      fiscalYearEndMonth: opts.fiscalYearEnd?.month,
+      fiscalYearEndDay: opts.fiscalYearEnd?.day,
       jurisdictionId: await gbJurisdictionId(),
     },
   });
@@ -90,4 +99,10 @@ export async function makePortalUser(clientIds: string[]): Promise<ClientContext
 
 export async function makeStaff(role: "PARTNER" | "PREPARER" | "ADMIN" = "PREPARER", name?: string) {
   return staffCtx(await makeUser({ role, name }));
+}
+
+/** ID of a seeded GB form type by code (SA100, CT600, SA800, SA900). */
+export async function gbFormTypeId(code: string): Promise<string> {
+  const jurisdictionId = await gbJurisdictionId();
+  return (await db.taxFormType.findUniqueOrThrow({ where: { jurisdictionId_code: { jurisdictionId, code } } })).id;
 }

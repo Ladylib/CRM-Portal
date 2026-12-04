@@ -12,7 +12,9 @@ export default defineConfig({
   reporter: [["list"]],
   globalSetup: "./tests/e2e/global-setup.ts",
   // Dev server compiles each route on first hit, and argon2 hashing is deliberately slow.
-  expect: { timeout: 20_000 },
+  // Generous: the first hit on each route compiles it (slow on Windows filesystems).
+  timeout: 120_000,
+  expect: { timeout: 30_000 },
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
