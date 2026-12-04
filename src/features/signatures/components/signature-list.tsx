@@ -68,8 +68,12 @@ export function SignatureList({
               </span>
             </span>
             {mode === "client" && waiting && s.signerUserId === userId && (
-              <Link href={`/portal/jobs/${engagementId}/sign/${s.id}`} className={buttonVariants({ size: "sm" })}>
-                Review and sign<span className="sr-only">: {s.document.originalName}</span>
+              <Link
+                href={`/portal/jobs/${engagementId}/sign/${s.id}`}
+                aria-label={`Review and sign ${s.document.originalName}`}
+                className={buttonVariants({ size: "sm" })}
+              >
+                Review and sign
               </Link>
             )}
             {mode === "staff" && waiting && canWrite && (

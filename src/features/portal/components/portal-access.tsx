@@ -85,11 +85,6 @@ export function PortalAccess({
           </form>
         </details>
       )}
-      {state.status === "success" && round > 0 && (
-        <p role="status" className="text-sm">
-          {state.message}
-        </p>
-      )}
     </div>
   );
 }

@@ -43,9 +43,10 @@ export default async function PortalHome() {
                     </span>
                     <Link
                       href={`/portal/jobs/${s.engagement.id}/sign/${s.id}`}
+                      aria-label={`Review and sign ${s.document.originalName}`}
                       className="font-medium underline underline-offset-4"
                     >
-                      Review and sign<span className="sr-only">: {s.document.originalName}</span>
+                      Review and sign
                     </Link>
                   </li>
                 ))}
