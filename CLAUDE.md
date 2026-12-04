@@ -1,0 +1,89 @@
+# CLAUDE.md — Tax Practice CRM + Client Portal
+
+CRM for accounting/tax firms (staff: Partner, Preparer, Admin) plus a client portal (Client role).
+Single firm per deployment. MVP built in phases; see "Phases" below and BACKLOG.md for deferred work.
+
+## Stack
+- Next.js (App Router) + TypeScript (strict), Tailwind CSS, shadcn/ui
+- PostgreSQL + Prisma
+- Auth.js v5 (Credentials provider, JWT sessions) + TOTP MFA (mandatory for staff)
+- S3-compatible storage (MinIO in dev, server-side encryption enabled)
+- Zod for all input validation; pino logger with redaction
+- Vitest (unit + integration against a real test Postgres), Playwright (e2e)
+- Package manager: pnpm
+
+## Commands
+```
+docker compose up -d                # postgres, postgres-test, minio, mailpit (and app with --profile app)
+pnpm install
+pnpm db:migrate                     # prisma migrate dev
+pnpm db:seed                        # jurisdictions, demo users, demo clients
+pnpm dev                            # http://localhost:3000 (staff), /portal (clients)
+pnpm lint && pnpm typecheck
+pnpm test                           # vitest unit + integration (uses postgres-test on port 5433)
+pnpm test:e2e                       # playwright
+```
+Mailpit UI: http://localhost:8025 · MinIO console: http://localhost:9001
+
+## Architecture
+```
+src/app/(auth)        staff login, MFA, reset, invite
+src/app/(staff)       staff UI
+src/app/portal        client portal UI (own login + layout)
+src/app/api           auth, file upload/URL issuing, webhooks only
+src/features/<name>/  components/, server/service.ts, server/actions.ts, schemas.ts, policy.ts, tests
+src/server/           db, authz, storage, crypto, mail, logger, env
+src/integrations/     esign/, payments/, virus-scan/  (interface + stub implementation each)
+prisma/seed/jurisdictions/<code>.ts   jurisdiction data (forms, deadline rules, holidays)
+```
+
+Request flow: **UI → server action / route handler → service → Prisma**.
+1. Parse input with the feature's Zod schema (never trust client input, including IDs).
+2. `const ctx = await getAuthContext()` — resolves user, role, and (for clients) accessible clientIds.
+3. Call `service.fn(ctx, input)`. **Services enforce authorisation themselves** via `policy.ts`
+   and scoped query helpers; UI checks are cosmetic only.
+4. Denied access to a resource → throw `NotFoundError` (404), not 403, to avoid ID enumeration.
+
+## Security conventions (non-negotiable)
+- Every service function takes `ctx: AuthContext` first. No Prisma calls from components or actions.
+- Client-role queries MUST go through `scopeForClient(ctx)` helpers; add an isolation test for every new
+  client-readable entity in `tests/integration/isolation/`.
+- No sensitive data in URLs, query strings, logs, audit metadata or storage keys. Tax IDs are encrypted
+  (`taxIdEnc`), searchable only via HMAC blind index (`taxIdHash`), displayed as last 4.
+- File downloads only via short-lived (60s) presigned URLs issued by `api/files/[id]/url`, which audits.
+  Files with `scanStatus != CLEAN` are never downloadable.
+- Audit log is append-only (DB trigger). Write via `audit.record(ctx, action, {...})`.
+  Action names: `domain.verb[.qualifier]`, e.g. `auth.login.failure`, `document.download`.
+- Staff cannot access anything until MFA is enrolled.
+- IDs are cuids; never expose sequential IDs (invoice numbers are display-only).
+
+## Domain conventions
+- Jurisdiction rules are data (`Jurisdiction`, `TaxFormType`, `DeadlineRule`, `JurisdictionHoliday`).
+  Never branch on a jurisdiction code in application code.
+- Money: integer minor units (`*Cents`). Dates without time: `@db.Date`.
+- Invoice "Overdue" and deadline "overdue" are computed, not stored.
+- Engagement sign-off: reviewer must differ from preparer.
+
+## Role matrix (default)
+| | Partner | Preparer | Admin | Client |
+|---|---|---|---|---|
+| Clients/jobs read+write | ✓ | ✓ | contact details only | own linked clients (read) |
+| Tax IDs, documents | ✓ | ✓ | ✗ | own |
+| Prepare/review sign-off | ✓ | ✓ | ✗ | ✗ |
+| Billing | ✓ | read | ✓ | own invoices, pay |
+| Users, jurisdictions, settings | ✓ | ✗ | ✓ | ✗ |
+
+## Workflow
+- Small focused commits, imperative messages (`feat(clients): add relationship editor`).
+- End of each phase: `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e`, fix, summarise, stop for review.
+- Ambiguous requirement → ask. Deferred item → BACKLOG.md.
+- Accessibility: every input labelled, keyboard operable (incl. kanban), visible focus, WCAG AA contrast.
+
+## Phases
+1. Foundation — scaffold, compose, schema, seed, auth + MFA, RBAC, audit log
+2. Client management
+3. Workflow & deadlines
+4. Client portal
+5. Billing
+
+Seed jurisdiction: **UK** (SA100, CT600, SA800, SA900).
