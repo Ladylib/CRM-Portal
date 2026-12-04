@@ -3,10 +3,11 @@
 import QRCode from "qrcode";
 import { AuthError, CredentialsSignin } from "next-auth";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { signIn, signOut, unstable_update } from "@/auth";
 import { getAuthContext, getSessionUser } from "@/server/authz/context";
 import { assertStaff } from "@/server/authz/guards";
-import { idle, parseInput, toErrorState, type ActionState } from "@/server/action";
+import { parseInput, toErrorState, type ActionState } from "@/server/action";
 import { UnauthenticatedError } from "@/server/errors";
 import {
   InviteUserSchema,
@@ -30,17 +31,17 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const parsed = parseInput(LoginSchema, formData);
   if (!parsed.ok) return parsed.state;
   try {
-    // On success signIn throws a redirect; "/" routes each role to its home.
-    await signIn("credentials", { ...parsed.data, otp: parsed.data.otp ?? "", redirectTo: "/" });
-    return idle;
+    await signIn("credentials", { ...parsed.data, otp: parsed.data.otp ?? "", redirect: false });
   } catch (err) {
     if (err instanceof CredentialsSignin) {
       if (err.code === "mfa_required") return { status: "mfa_required" };
       return { status: "error", message: LOGIN_MESSAGES[err.code] ?? LOGIN_MESSAGES.invalid };
     }
     if (err instanceof AuthError) return { status: "error", message: LOGIN_MESSAGES.invalid };
-    throw err; // includes Next's redirect
+    throw err;
   }
+  // Redirect straight to the role's home (outside try: redirect() throws by design).
+  redirect(await service.postLoginPath(parsed.data.email));
 }
 
 export async function logoutAction(formData: FormData) {

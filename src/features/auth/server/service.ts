@@ -133,6 +133,17 @@ async function consumeSecondFactor(
   return false;
 }
 
+/**
+ * Where a user lands right after a successful sign-in. Resolved once, server-side, so the
+ * login action can redirect in a single hop (chained redirects leave the URL stale).
+ */
+export async function postLoginPath(email: string): Promise<"/portal" | "/mfa/setup" | "/dashboard" | "/login"> {
+  const user = await db.user.findUnique({ where: { email }, select: { role: true, mfaEnabledAt: true, isActive: true } });
+  if (!user?.isActive) return "/login";
+  if (user.role === "CLIENT") return "/portal";
+  return user.mfaEnabledAt ? "/dashboard" : "/mfa/setup";
+}
+
 /** Validates a JWT's claims against the DB: user active and session not revoked. */
 export async function loadSessionUser(userId: string, sessionVersion: number) {
   const user = await db.user.findUnique({
