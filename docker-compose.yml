@@ -1,0 +1,82 @@
+name: crm-portal
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: crm
+      POSTGRES_DB: crm
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm"]
+      interval: 5s
+      retries: 10
+
+  # Throwaway database for integration/e2e tests (in-memory, wiped on restart)
+  postgres-test:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: crm
+      POSTGRES_DB: crm_test
+    ports: ["5433:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm_test"]
+      interval: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin-dev-only
+      # Enables SSE-S3 (server-side encryption at rest) with a static dev key.
+      # Format: <key-name>:<base64 32-byte key>. Replace in any non-dev environment.
+      MINIO_KMS_SECRET_KEY: crm-dev-key:c2VjcmV0LWRldi1rZXktMzItYnl0ZXMtbG9uZyEhISE=
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 10
+
+  # One-shot: create bucket, enforce default encryption, block public access
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio: { condition: service_healthy }
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin-dev-only &&
+      mc mb --ignore-existing local/crm-documents &&
+      mc encrypt set sse-s3 local/crm-documents &&
+      mc anonymous set none local/crm-documents &&
+      echo 'minio ready'"
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["1025:1025", "8025:8025"]
+
+  # Optional: run the app in a container too (`docker compose --profile app up`)
+  app:
+    profiles: [app]
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://crm:crm@postgres:5432/crm
+      S3_ENDPOINT: http://minio:9000
+      SMTP_HOST: mailpit
+    ports: ["3000:3000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    command: sh -c "pnpm prisma migrate deploy && pnpm db:seed && pnpm dev"
+
+volumes:
+  pgdata:
+  miniodata:
