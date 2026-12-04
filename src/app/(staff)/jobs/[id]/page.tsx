@@ -5,6 +5,12 @@ import { Section } from "@/components/section";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { BillingSettingsForm } from "@/features/billing/components/billing-forms";
+import { InvoiceTable } from "@/features/billing/components/invoice-views";
+import { centsToInput, formatMoney } from "@/features/billing/money";
+import { createInvoiceAction } from "@/features/billing/server/actions";
+import { getJobBilling, listJobInvoices } from "@/features/billing/server/service";
+import { env } from "@/server/env";
 import { AddDeadlineForm, ExtensionForm } from "@/features/deadlines/components/deadline-forms";
 import { DueDate } from "@/features/deadlines/components/due-date";
 import { DEADLINE_KIND_LABEL, DEADLINE_STATUS_LABEL, EXTENSION_STATUS_LABEL } from "@/features/deadlines/schemas";
@@ -70,6 +76,14 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         categories,
       }))
     : null;
+  const billing = can(ctx, "billing:read")
+    ? await Promise.all([getJobBilling(ctx, e.id), listJobInvoices(ctx, e.id)]).then(([settings, invoices]) => ({
+        settings,
+        invoices,
+      }))
+    : null;
+  const canBill = can(ctx, "billing:write");
+  const currency = env().BILLING_CURRENCY;
 
   return (
     <div className="grid gap-6">
@@ -362,6 +376,62 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
                         engagementId={e.id}
                         documents={portal.documents.filter((d) => d.scanStatus === "CLEAN")}
                         signers={portal.signers}
+                      />
+                    </div>
+                  </details>
+                )}
+              </div>
+            </Section>
+          )}
+
+          {billing && (
+            <Section
+              title="Billing"
+              id="billing-heading"
+              action={
+                canBill && (
+                  <form action={createInvoiceAction}>
+                    <input type="hidden" name="engagementId" value={e.id} />
+                    <Button type="submit" size="sm">
+                      Create invoice
+                    </Button>
+                  </form>
+                )
+              }
+            >
+              <div className="grid gap-4">
+                <p className="text-sm">
+                  {billing.settings.billingType === "FIXED"
+                    ? billing.settings.fixedFeeCents !== null
+                      ? `Fixed fee of ${formatMoney(billing.settings.fixedFeeCents, currency)}`
+                      : "Fixed fee (not set)"
+                    : billing.settings.hourlyRateCents !== null
+                      ? `Hourly at ${formatMoney(billing.settings.hourlyRateCents, currency)} an hour`
+                      : "Hourly (rate not set)"}
+                  <span className="text-muted-foreground"> · excl. tax</span>
+                </p>
+                <InvoiceTable
+                  invoices={billing.invoices}
+                  hrefFor={(id) => `/billing/invoices/${id}`}
+                  showJob={false}
+                  caption="Invoices for this job"
+                  empty="No invoices for this job yet."
+                />
+                {canBill && (
+                  <details className="rounded-lg border p-3">
+                    <summary className="cursor-pointer text-sm font-medium">Change billing</summary>
+                    <div className="mt-3">
+                      <BillingSettingsForm
+                        engagementId={e.id}
+                        billingType={billing.settings.billingType}
+                        fixedFee={
+                          billing.settings.fixedFeeCents !== null ? centsToInput(billing.settings.fixedFeeCents) : ""
+                        }
+                        hourlyRate={
+                          billing.settings.hourlyRateCents !== null
+                            ? centsToInput(billing.settings.hourlyRateCents)
+                            : ""
+                        }
                       />
                     </div>
                   </details>
