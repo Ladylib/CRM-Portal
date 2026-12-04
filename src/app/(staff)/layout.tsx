@@ -6,6 +6,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
   const ctx = await requireStaffPage();
   const nav = [
     { href: "/dashboard", label: "Dashboard", show: true },
+    { href: "/clients", label: "Clients", show: can(ctx, "client:read") },
     { href: "/settings/users", label: "Users", show: can(ctx, "users:manage") },
   ].filter((i) => i.show);
 

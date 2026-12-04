@@ -1,0 +1,216 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { listClientActivity } from "@/features/activity/server/service";
+import { TaxIdReveal } from "@/features/clients/components/tax-id-reveal";
+import { CLIENT_STATUS_LABEL, CLIENT_TYPE_LABEL } from "@/features/clients/schemas";
+import { setArchivedAction } from "@/features/clients/server/actions";
+import { getClientFormOptions, getClientProfile } from "@/features/clients/server/service";
+import { NoteForm } from "@/features/notes/components/note-form";
+import { NoteItem } from "@/features/notes/components/note-item";
+import { listNotes } from "@/features/notes/server/service";
+import { AddRelationshipForm } from "@/features/relationships/components/add-relationship-form";
+import { removeRelationshipAction } from "@/features/relationships/server/actions";
+import { listRelationshipCandidates, listRelationships } from "@/features/relationships/server/service";
+import { TagEditor } from "@/features/tags/components/tag-editor";
+import { can, requireStaffPage } from "@/server/authz/context";
+import { orNotFound } from "@/server/not-found";
+
+export const metadata: Metadata = { title: "Client" };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dateFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const timeFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+function Section({ title, id, children, action }: { title: string; id: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <Card aria-labelledby={id} role="region">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <h2 id={id} className="contents">
+          <CardTitle>{title}</CardTitle>
+        </h2>
+        {action}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd>{children || "—"}</dd>
+    </div>
+  );
+}
+
+export default async function ClientPage({ params }: PageProps<"/clients/[id]">) {
+  const { id } = await params;
+  const ctx = await requireStaffPage();
+  const client = await orNotFound(getClientProfile(ctx, id));
+  const canWrite = can(ctx, "client:write");
+
+  const [relationships, activity, notes, candidates, options] = await Promise.all([
+    listRelationships(ctx, client.id),
+    listClientActivity(ctx, client.id, 30),
+    canWrite ? listNotes(ctx, client.id) : Promise.resolve(null),
+    canWrite ? listRelationshipCandidates(ctx, client.id) : Promise.resolve([]),
+    getClientFormOptions(ctx),
+  ]);
+
+  const fye =
+    client.fiscalYearEndMonth && client.fiscalYearEndDay
+      ? `${client.fiscalYearEndDay} ${MONTHS[client.fiscalYearEndMonth - 1]}`
+      : "Jurisdiction tax year";
+  const address = [client.addressLine1, client.addressLine2, client.city, client.region, client.postalCode, client.country]
+    .filter(Boolean)
+    .join(", ");
+  const archived = client.status === "ARCHIVED";
+
+  return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="grid gap-2">
+          <Link href="/clients" className="text-sm underline-offset-4 hover:underline">
+            ← Clients
+          </Link>
+          <h1 className="text-2xl font-semibold">{client.displayName}</h1>
+          <div className="flex gap-2">
+            <Badge variant="outline">{CLIENT_TYPE_LABEL[client.type]}</Badge>
+            <Badge variant={archived ? "secondary" : "default"}>{CLIENT_STATUS_LABEL[client.status]}</Badge>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {can(ctx, "client:writeContact") && (
+            <Link href={`/clients/${client.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+              {canWrite ? "Edit" : "Edit contact details"}
+            </Link>
+          )}
+          {canWrite && (
+            <form action={setArchivedAction}>
+              <input type="hidden" name="clientId" value={client.id} />
+              <input type="hidden" name="archived" value={String(!archived)} />
+              <Button type="submit" variant="outline">
+                {archived ? "Restore" : "Archive"}
+              </Button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid content-start gap-6 lg:col-span-2">
+          <Section title="Details" id="details-heading">
+            <dl className="grid gap-4 sm:grid-cols-2">
+              {client.type === "INDIVIDUAL" ? (
+                <>
+                  <Detail label="Name">{[client.firstName, client.lastName].filter(Boolean).join(" ")}</Detail>
+                  <Detail label="Date of birth">{client.dateOfBirth && dateFmt.format(client.dateOfBirth)}</Detail>
+                </>
+              ) : (
+                <>
+                  <Detail label="Legal name">{client.legalName}</Detail>
+                  <Detail label={client.type === "COMPANY" ? "Company number" : "Registration number"}>
+                    {client.registrationNumber}
+                  </Detail>
+                </>
+              )}
+              <Detail label={client.jurisdiction.taxIdLabel}>
+                {client.hasTaxId && client.taxIdLast4 ? (
+                  <TaxIdReveal clientId={client.id} last4={client.taxIdLast4} canReveal={can(ctx, "client:readSensitive")} />
+                ) : null}
+              </Detail>
+              <Detail label="Jurisdiction">{client.jurisdiction.name}</Detail>
+              <Detail label="Fiscal year end">{fye}</Detail>
+              <Detail label="Client manager">{client.manager?.name}</Detail>
+              <Detail label="Email">{client.email && <a href={`mailto:${client.email}`}>{client.email}</a>}</Detail>
+              <Detail label="Phone">{client.phone}</Detail>
+              <div className="sm:col-span-2">
+                <Detail label="Address">{address}</Detail>
+              </div>
+            </dl>
+          </Section>
+
+          <Section title="Relationships" id="relationships-heading">
+            <div className="grid gap-4">
+              {relationships.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No relationships recorded.</p>
+              ) : (
+                <ul className="grid gap-2">
+                  {relationships.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {r.label}{" "}
+                        <Link href={`/clients/${r.other.id}`} className="font-medium underline underline-offset-4">
+                          {r.other.displayName}
+                        </Link>
+                        {r.notes && <span className="text-sm text-muted-foreground"> — {r.notes}</span>}
+                      </span>
+                      {canWrite && (
+                        <form action={removeRelationshipAction}>
+                          <input type="hidden" name="relationshipId" value={r.id} />
+                          <input type="hidden" name="clientId" value={client.id} />
+                          <Button type="submit" size="sm" variant="ghost" aria-label={`Remove relationship with ${r.other.displayName}`}>
+                            Remove
+                          </Button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canWrite && (
+                <details className="rounded-lg border p-3">
+                  <summary className="cursor-pointer text-sm font-medium">Add a relationship</summary>
+                  <div className="mt-3">
+                    <AddRelationshipForm clientId={client.id} clientName={client.displayName} candidates={candidates} />
+                  </div>
+                </details>
+              )}
+            </div>
+          </Section>
+
+          {notes && (
+            <Section title="Notes" id="notes-heading">
+              <div className="grid gap-4">
+                <NoteForm clientId={client.id} />
+                {notes.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No notes yet.</p>
+                ) : (
+                  notes.map((n) => <NoteItem key={n.id} note={n} clientId={client.id} />)
+                )}
+              </div>
+            </Section>
+          )}
+        </div>
+
+        <div className="grid content-start gap-6">
+          <Section title="Tags" id="tags-heading">
+            <TagEditor clientId={client.id} tags={client.tags} suggestions={options.tags} canEdit={canWrite} />
+          </Section>
+
+          <Section title="Activity" id="activity-heading">
+            {activity.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No activity yet.</p>
+            ) : (
+              <ol className="grid gap-3">
+                {activity.map((a) => (
+                  <li key={a.id} className="grid gap-0.5 border-l-2 pl-3">
+                    <span className="text-sm">{a.summary}</span>
+                    <time dateTime={a.occurredAt.toISOString()} className="text-xs text-muted-foreground">
+                      {timeFmt.format(a.occurredAt)}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
+        </div>
+      </div>
+    </div>
+  );
+}
