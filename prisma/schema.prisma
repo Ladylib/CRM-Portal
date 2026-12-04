@@ -1,0 +1,749 @@
+// Data model for the Tax Practice CRM + Client Portal.
+// Conventions: cuid IDs, money in integer minor units (*Cents), date-only fields use @db.Date.
+// Jurisdiction rules are DATA (Jurisdiction / TaxFormType / DeadlineRule / JurisdictionHoliday).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Identity & security ─────────────────────────
+
+enum Role {
+  PARTNER
+  PREPARER
+  ADMIN
+  CLIENT
+}
+
+enum AuthTokenType {
+  INVITE
+  PASSWORD_RESET
+}
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique // stored lower-cased
+  name             String
+  role             Role
+  passwordHash     String? // argon2id; null until invite accepted
+  isActive         Boolean   @default(true)
+  mfaSecretEnc     String? // AES-256-GCM encrypted base32 TOTP secret
+  mfaEnabledAt     DateTime?
+  mfaLastUsedStep  Int? // last accepted TOTP time-step (replay protection)
+  failedLogins     Int       @default(0)
+  lockedUntil      DateTime?
+  sessionVersion   Int       @default(0) // bump to revoke all JWT sessions
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  recoveryCodes    MfaRecoveryCode[]
+  tokens           AuthToken[]
+  clientAccess     ClientPortalAccess[]   @relation("PortalUser")
+  accessGranted    ClientPortalAccess[]   @relation("PortalGrantor")
+  auditEntries     AuditLog[]
+  managedClients   Client[]               @relation("ClientManager")
+  notes            Note[]
+  activity         ActivityEvent[]
+  preparing        Engagement[]           @relation("EngPreparer")
+  reviewing        Engagement[]           @relation("EngReviewer")
+  partnering       Engagement[]           @relation("EngPartner")
+  preparedSignoffs Engagement[]           @relation("EngPreparedBy")
+  reviewedSignoffs Engagement[]           @relation("EngReviewedBy")
+  statusChanges    EngagementStatusChange[]
+  extensions       Extension[]
+  docRequests      DocumentRequest[]
+  documents        Document[]
+  messages         Message[]
+  readStates       ThreadReadState[]
+  signatureSigner  SignatureRequest[]     @relation("Signer")
+  signatureCreator SignatureRequest[]     @relation("SignatureCreator")
+  invoices         Invoice[]
+}
+
+model MfaRecoveryCode {
+  id       String    @id @default(cuid())
+  userId   String
+  codeHash String
+  usedAt   DateTime?
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  type      AuthTokenType
+  tokenHash String        @unique // sha256 of the token; raw token only ever in the email
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+/// Links a CLIENT-role user to the client records they may see in the portal.
+model ClientPortalAccess {
+  userId      String
+  clientId    String
+  grantedById String
+  createdAt   DateTime @default(now())
+  user        User     @relation("PortalUser", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy   User     @relation("PortalGrantor", fields: [grantedById], references: [id])
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([userId, clientId])
+  @@index([clientId])
+}
+
+/// Append-only security log. UPDATE/DELETE are blocked by a DB trigger (see migration).
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  occurredAt DateTime @default(now())
+  actorId    String?
+  actorRole  Role?
+  action     String // e.g. auth.login.success, document.download, client.update
+  entityType String?
+  entityId   String?
+  clientId   String?
+  ip         String?
+  userAgent  String?
+  metadata   Json? // never sensitive values (no tax IDs, passwords, tokens, file contents)
+  // Restrict: users are deactivated, never deleted, so audit rows keep their actor.
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([action, occurredAt])
+}
+
+// ───────────────────────── Jurisdiction configuration ─────────────────────────
+
+enum DeadlineKind {
+  FILING
+  PAYMENT
+  OTHER
+}
+
+enum DeadlineAnchor {
+  PERIOD_END // periodEnd + offsetMonths + offsetDays
+  FIXED_DATE // fixedMonth/fixedDay in (periodEnd year + yearOffset)
+}
+
+enum BusinessDayAdjust {
+  NONE
+  NEXT
+  PREVIOUS
+}
+
+model Jurisdiction {
+  id                      String   @id @default(cuid())
+  code                    String   @unique
+  name                    String
+  currency                String // ISO 4217
+  timezone                String // IANA
+  taxIdLabel              String
+  taxIdPattern            String? // regex source for validation
+  personalTaxYearEndMonth Int
+  personalTaxYearEndDay   Int
+  isActive                Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  formTypes TaxFormType[]
+  holidays  JurisdictionHoliday[]
+  clients   Client[]
+}
+
+model TaxFormType {
+  id             String       @id @default(cuid())
+  jurisdictionId String
+  code           String
+  name           String
+  description    String?
+  entityTypes    ClientType[]
+  isActive       Boolean      @default(true)
+  jurisdiction   Jurisdiction @relation(fields: [jurisdictionId], references: [id])
+  deadlineRules  DeadlineRule[]
+  engagements    Engagement[]
+
+  @@unique([jurisdictionId, code])
+}
+
+model DeadlineRule {
+  id                    String            @id @default(cuid())
+  formTypeId            String
+  name                  String
+  kind                  DeadlineKind
+  anchor                DeadlineAnchor
+  offsetMonths          Int               @default(0)
+  offsetDays            Int               @default(0)
+  fixedMonth            Int?
+  fixedDay              Int?
+  yearOffset            Int               @default(0)
+  businessDayAdjust     BusinessDayAdjust @default(NONE)
+  extendable            Boolean           @default(false)
+  extensionOffsetMonths Int?
+  extensionOffsetDays   Int?
+  validFromYear         Int?
+  validToYear           Int?
+  formType              TaxFormType       @relation(fields: [formTypeId], references: [id], onDelete: Cascade)
+  deadlines             Deadline[]
+
+  @@index([formTypeId])
+}
+
+model JurisdictionHoliday {
+  id             String       @id @default(cuid())
+  jurisdictionId String
+  date           DateTime     @db.Date
+  name           String
+  jurisdiction   Jurisdiction @relation(fields: [jurisdictionId], references: [id], onDelete: Cascade)
+
+  @@unique([jurisdictionId, date])
+}
+
+// ───────────────────────── Clients ─────────────────────────
+
+enum ClientType {
+  INDIVIDUAL
+  COMPANY
+  PARTNERSHIP
+  TRUST
+}
+
+enum ClientStatus {
+  PROSPECT
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum RelationshipType {
+  SPOUSE
+  DEPENDANT
+  DIRECTOR
+  SHAREHOLDER
+  PARTNER
+  TRUSTEE
+  BENEFICIARY
+  RELATED_ENTITY
+}
+
+model Client {
+  id                 String       @id @default(cuid())
+  type               ClientType
+  status             ClientStatus @default(ACTIVE)
+  displayName        String
+  firstName          String?
+  lastName           String?
+  dateOfBirth        DateTime?    @db.Date
+  legalName          String?
+  registrationNumber String?
+  taxIdEnc           String? // AES-256-GCM ciphertext
+  taxIdLast4         String?
+  taxIdHash          String? // HMAC blind index for exact-match search
+  jurisdictionId     String
+  fiscalYearEndMonth Int?
+  fiscalYearEndDay   Int?
+  email              String?
+  phone              String?
+  addressLine1       String?
+  addressLine2       String?
+  city               String?
+  region             String?
+  postalCode         String?
+  country            String?
+  managerId          String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  archivedAt         DateTime?
+
+  jurisdiction  Jurisdiction         @relation(fields: [jurisdictionId], references: [id])
+  manager       User?                @relation("ClientManager", fields: [managerId], references: [id], onDelete: SetNull)
+  portalAccess  ClientPortalAccess[]
+  relationsFrom ClientRelationship[] @relation("RelFrom")
+  relationsTo   ClientRelationship[] @relation("RelTo")
+  tags          ClientTag[]
+  notes         Note[]
+  activity      ActivityEvent[]
+  engagements   Engagement[]
+  documents     Document[]
+  invoices      Invoice[]
+
+  @@index([taxIdHash])
+  @@index([status])
+  @@index([jurisdictionId])
+}
+
+model ClientRelationship {
+  id           String           @id @default(cuid())
+  fromClientId String
+  toClientId   String
+  type         RelationshipType
+  startDate    DateTime?        @db.Date
+  endDate      DateTime?        @db.Date
+  notes        String?
+  createdAt    DateTime         @default(now())
+  from         Client           @relation("RelFrom", fields: [fromClientId], references: [id], onDelete: Cascade)
+  to           Client           @relation("RelTo", fields: [toClientId], references: [id], onDelete: Cascade)
+
+  @@unique([fromClientId, toClientId, type])
+  @@index([toClientId])
+}
+
+model Tag {
+  id      String      @id @default(cuid())
+  name    String      @unique
+  color   String      @default("slate")
+  clients ClientTag[]
+}
+
+model ClientTag {
+  clientId String
+  tagId    String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([clientId, tagId])
+  @@index([tagId])
+}
+
+model Note {
+  id           String      @id @default(cuid())
+  clientId     String
+  engagementId String?
+  authorId     String
+  body         String
+  isPinned     Boolean     @default(false)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  deletedAt    DateTime?
+  client       Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  engagement   Engagement? @relation(fields: [engagementId], references: [id], onDelete: SetNull)
+  author       User        @relation(fields: [authorId], references: [id])
+
+  @@index([clientId, createdAt])
+}
+
+/// Human-readable client timeline (AuditLog remains the security record).
+model ActivityEvent {
+  id           String      @id @default(cuid())
+  clientId     String
+  engagementId String?
+  actorId      String?
+  type         String
+  summary      String
+  metadata     Json?
+  occurredAt   DateTime    @default(now())
+  client       Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  engagement   Engagement? @relation(fields: [engagementId], references: [id], onDelete: SetNull)
+  actor        User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, occurredAt])
+}
+
+// ───────────────────────── Workflow & deadlines ─────────────────────────
+
+enum EngagementStatus {
+  AWAITING_DOCUMENTS
+  IN_PREPARATION
+  IN_REVIEW
+  READY_TO_SIGN
+  FILED
+  CLOSED
+}
+
+enum BillingType {
+  FIXED
+  HOURLY
+}
+
+enum DeadlineStatus {
+  OPEN
+  COMPLETED
+  WAIVED
+}
+
+enum ExtensionStatus {
+  PLANNED
+  REQUESTED
+  GRANTED
+  REJECTED
+}
+
+model Engagement {
+  id              String           @id @default(cuid())
+  clientId        String
+  formTypeId      String
+  taxYear         Int
+  name            String
+  periodStart     DateTime         @db.Date
+  periodEnd       DateTime         @db.Date
+  status          EngagementStatus @default(AWAITING_DOCUMENTS)
+  boardOrder      Float            @default(0)
+  preparerId      String?
+  reviewerId      String?
+  partnerId       String?
+  preparedAt      DateTime?
+  preparedById    String?
+  reviewedAt      DateTime?
+  reviewedById    String?
+  filedAt         DateTime?
+  filingReference String?
+  closedAt        DateTime?
+  billingType     BillingType      @default(FIXED)
+  fixedFeeCents   Int?
+  hourlyRateCents Int?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  client        Client                   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  formType      TaxFormType              @relation(fields: [formTypeId], references: [id])
+  preparer      User?                    @relation("EngPreparer", fields: [preparerId], references: [id], onDelete: SetNull)
+  reviewer      User?                    @relation("EngReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  partner       User?                    @relation("EngPartner", fields: [partnerId], references: [id], onDelete: SetNull)
+  preparedBy    User?                    @relation("EngPreparedBy", fields: [preparedById], references: [id], onDelete: SetNull)
+  reviewedBy    User?                    @relation("EngReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  statusChanges EngagementStatusChange[]
+  deadlines     Deadline[]
+  notes         Note[]
+  activity      ActivityEvent[]
+  docRequests   DocumentRequest[]
+  documents     Document[]
+  threads       MessageThread[]
+  signatures    SignatureRequest[]
+  invoices      Invoice[]
+
+  @@unique([clientId, formTypeId, taxYear])
+  @@index([status])
+  @@index([preparerId])
+  @@index([reviewerId])
+}
+
+model EngagementStatusChange {
+  id           String            @id @default(cuid())
+  engagementId String
+  fromStatus   EngagementStatus?
+  toStatus     EngagementStatus
+  changedById  String
+  comment      String?
+  changedAt    DateTime          @default(now())
+  engagement   Engagement        @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  changedBy    User              @relation(fields: [changedById], references: [id])
+
+  @@index([engagementId, changedAt])
+}
+
+model Deadline {
+  id              String         @id @default(cuid())
+  engagementId    String
+  ruleId          String?
+  kind            DeadlineKind
+  name            String
+  originalDueDate DateTime       @db.Date
+  dueDate         DateTime       @db.Date // effective date incl. granted extension
+  status          DeadlineStatus @default(OPEN)
+  completedAt     DateTime?
+  isManual        Boolean        @default(false)
+  engagement      Engagement     @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  rule            DeadlineRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  extensions      Extension[]
+
+  @@index([dueDate, status])
+  @@index([engagementId])
+}
+
+model Extension {
+  id          String          @id @default(cuid())
+  deadlineId  String
+  status      ExtensionStatus
+  requestedAt DateTime?
+  decidedAt   DateTime?
+  newDueDate  DateTime?       @db.Date
+  reference   String?
+  notes       String?
+  createdById String
+  createdAt   DateTime        @default(now())
+  deadline    Deadline        @relation(fields: [deadlineId], references: [id], onDelete: Cascade)
+  createdBy   User            @relation(fields: [createdById], references: [id])
+
+  @@index([deadlineId])
+}
+
+// ───────────────────────── Client portal ─────────────────────────
+
+enum RequestStatus {
+  OPEN
+  COMPLETE
+  CANCELLED
+}
+
+enum RequestItemStatus {
+  PENDING
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  NOT_APPLICABLE
+}
+
+enum ScanStatus {
+  PENDING
+  CLEAN
+  INFECTED
+  ERROR
+}
+
+enum SignatureStatus {
+  DRAFT
+  SENT
+  VIEWED
+  SIGNED
+  DECLINED
+  EXPIRED
+  VOIDED
+}
+
+model DocumentCategory {
+  id        String                @id @default(cuid())
+  code      String                @unique
+  name      String
+  sortOrder Int                   @default(0)
+  items     DocumentRequestItem[]
+  documents Document[]
+}
+
+model DocumentRequest {
+  id           String                @id @default(cuid())
+  engagementId String
+  title        String
+  message      String?
+  dueDate      DateTime?             @db.Date
+  status       RequestStatus         @default(OPEN)
+  createdById  String
+  sentAt       DateTime?
+  createdAt    DateTime              @default(now())
+  engagement   Engagement            @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  createdBy    User                  @relation(fields: [createdById], references: [id])
+  items        DocumentRequestItem[]
+
+  @@index([engagementId])
+}
+
+model DocumentRequestItem {
+  id          String            @id @default(cuid())
+  requestId   String
+  label       String
+  description String?
+  categoryId  String
+  required    Boolean           @default(true)
+  status      RequestItemStatus @default(PENDING)
+  reviewNote  String?
+  sortOrder   Int               @default(0)
+  request     DocumentRequest   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  category    DocumentCategory  @relation(fields: [categoryId], references: [id])
+  documents   Document[]
+
+  @@index([requestId])
+}
+
+model Document {
+  id              String               @id @default(cuid())
+  clientId        String
+  engagementId    String?
+  requestItemId   String?
+  categoryId      String
+  taxYear         Int?
+  originalName    String
+  mimeType        String
+  sizeBytes       Int
+  sha256          String
+  storageKey      String               @unique // IDs only, never names/PII
+  scanStatus      ScanStatus           @default(PENDING)
+  scannedAt       DateTime?
+  uploadedById    String
+  visibleToClient Boolean              @default(true)
+  createdAt       DateTime             @default(now())
+  deletedAt       DateTime?
+  client          Client               @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  engagement      Engagement?          @relation(fields: [engagementId], references: [id], onDelete: SetNull)
+  requestItem     DocumentRequestItem? @relation(fields: [requestItemId], references: [id], onDelete: SetNull)
+  category        DocumentCategory     @relation(fields: [categoryId], references: [id])
+  uploadedBy      User                 @relation(fields: [uploadedById], references: [id])
+  attachments     MessageAttachment[]
+  signatureSource SignatureRequest[]   @relation("SignatureSource")
+  signatureSigned SignatureRequest[]   @relation("SignatureSigned")
+
+  @@index([clientId, taxYear])
+  @@index([engagementId])
+}
+
+model MessageThread {
+  id            String            @id @default(cuid())
+  engagementId  String
+  subject       String
+  createdAt     DateTime          @default(now())
+  lastMessageAt DateTime          @default(now())
+  engagement    Engagement        @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  messages      Message[]
+  readStates    ThreadReadState[]
+
+  @@index([engagementId, lastMessageAt])
+}
+
+model Message {
+  id          String              @id @default(cuid())
+  threadId    String
+  authorId    String
+  body        String
+  createdAt   DateTime            @default(now())
+  thread      MessageThread       @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author      User                @relation(fields: [authorId], references: [id])
+  attachments MessageAttachment[]
+
+  @@index([threadId, createdAt])
+}
+
+model MessageAttachment {
+  messageId  String
+  documentId String
+  message    Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, documentId])
+}
+
+model ThreadReadState {
+  threadId   String
+  userId     String
+  lastReadAt DateTime
+  thread     MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([threadId, userId])
+}
+
+model SignatureRequest {
+  id               String          @id @default(cuid())
+  engagementId     String
+  documentId       String
+  signedDocumentId String?
+  provider         String
+  providerRef      String?
+  signerUserId     String
+  status           SignatureStatus @default(DRAFT)
+  sentAt           DateTime?
+  signedAt         DateTime?
+  createdById      String
+  createdAt        DateTime        @default(now())
+  engagement       Engagement      @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  document         Document        @relation("SignatureSource", fields: [documentId], references: [id])
+  signedDocument   Document?       @relation("SignatureSigned", fields: [signedDocumentId], references: [id])
+  signer           User            @relation("Signer", fields: [signerUserId], references: [id])
+  createdBy        User            @relation("SignatureCreator", fields: [createdById], references: [id])
+
+  @@index([engagementId])
+  @@index([provider, providerRef])
+}
+
+/// Idempotency log for inbound provider webhooks (payments, e-sign).
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  externalId  String
+  type        String
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@unique([provider, externalId])
+}
+
+// ───────────────────────── Billing ─────────────────────────
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  VOID
+} // "Overdue" = SENT && dueDate < today (computed)
+
+enum LineKind {
+  FIXED
+  HOURLY
+  EXPENSE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+model Invoice {
+  id              String        @id @default(cuid())
+  number          String        @unique
+  clientId        String
+  engagementId    String?
+  status          InvoiceStatus @default(DRAFT)
+  currency        String
+  issueDate       DateTime?     @db.Date
+  dueDate         DateTime?     @db.Date
+  subtotalCents   Int           @default(0)
+  taxRateBps      Int           @default(0)
+  taxCents        Int           @default(0)
+  totalCents      Int           @default(0)
+  amountPaidCents Int           @default(0)
+  notes           String?
+  sentAt          DateTime?
+  paidAt          DateTime?
+  voidedAt        DateTime?
+  createdById     String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  client          Client        @relation(fields: [clientId], references: [id])
+  engagement      Engagement?   @relation(fields: [engagementId], references: [id], onDelete: SetNull)
+  createdBy       User          @relation(fields: [createdById], references: [id])
+  lines           InvoiceLineItem[]
+  payments        Payment[]
+
+  @@index([clientId, status])
+  @@index([status, dueDate])
+}
+
+model InvoiceLineItem {
+  id             String   @id @default(cuid())
+  invoiceId      String
+  kind           LineKind
+  description    String
+  quantity       Decimal  @db.Decimal(10, 2)
+  unitPriceCents Int
+  amountCents    Int
+  sortOrder      Int      @default(0)
+  invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  invoiceId   String
+  provider    String
+  providerRef String?
+  amountCents Int
+  status      PaymentStatus @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+  invoice     Invoice       @relation(fields: [invoiceId], references: [id])
+
+  @@unique([provider, providerRef])
+  @@index([invoiceId])
+}
