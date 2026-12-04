@@ -12,18 +12,38 @@ Single firm per deployment. MVP built in phases; see "Phases" below and BACKLOG.
 - Vitest (unit + integration against a real test Postgres), Playwright (e2e)
 - Package manager: pnpm
 
+@AGENTS.md
+
 ## Commands
 ```
-docker compose up -d                # postgres, postgres-test, minio, mailpit (and app with --profile app)
-pnpm install
-pnpm db:migrate                     # prisma migrate dev
-pnpm db:seed                        # jurisdictions, demo users, demo clients
+docker compose up -d                # postgres, postgres-test (:5433), minio (+init), mailpit (app: --profile app)
+pnpm install                        # runs prisma generate
+cp .env.example .env                # then generate real secrets for AUTH_SECRET / *_KEY
+pnpm db:deploy && pnpm db:seed      # or pnpm db:migrate while developing schema
 pnpm dev                            # http://localhost:3000 (staff), /portal (clients)
-pnpm lint && pnpm typecheck
-pnpm test                           # vitest unit + integration (uses postgres-test on port 5433)
-pnpm test:e2e                       # playwright
+pnpm lint && pnpm typecheck         # typecheck runs `next typegen` first (LayoutProps/PageProps)
+pnpm test:unit                      # no services needed
+pnpm test:integration               # resets + uses postgres-test on :5433
+pnpm test:e2e                       # resets + seeds postgres-test, dev server on :3100 (.next-e2e)
+pnpm check                          # lint + typecheck + all vitest
 ```
 Mailpit UI: http://localhost:8025 · MinIO console: http://localhost:9001
+
+Demo logins (password = `SEED_PASSWORD` in .env): partner@demo.test (MFA pre-enrolled with
+`E2E_TOTP_SECRET`), preparer@demo.test / admin@demo.test (enrol MFA on first login),
+client.smith@demo.test (John Smith + Smith Trading Ltd), client.jones@demo.test (Jones Family Trust).
+
+## Version notes (newer than most training data)
+- **Next.js 16**: `src/proxy.ts` replaces middleware (Node runtime); request APIs (`headers()`,
+  `cookies()`, `params`) are async; `cacheComponents` is deliberately OFF (all pages per-user).
+  Read `node_modules/next/dist/docs/` before using unfamiliar APIs.
+- **Prisma 7**: config in `prisma.config.ts` (datasource URL, seed); client generated to
+  `src/generated/prisma` (import from `@/generated/prisma/client` / `.../enums`); uses the
+  `@prisma/adapter-pg` driver adapter. Pinned to 7.10.x (npm `latest` is an 8.0 RC).
+- **Auth.js v5 beta**, **Zod 4** (`z.email()`, `{ error }`), **otplib 13** (functional API),
+  **Vitest 5** (`test.projects`). Node 26 locally (Prisma warns but works); Dockerfile uses Node 24.
+- New migrations: `pnpm db:migrate --name x` with Docker up. Hand-written SQL migrations
+  (triggers, extensions) live alongside, e.g. `20261204000100_audit_append_only`.
 
 ## Architecture
 ```
