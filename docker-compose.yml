@@ -28,35 +28,19 @@ services:
       interval: 5s
       retries: 10
 
+  # MinIO no longer publishes images to Docker Hub/quay; Chainguard maintains current builds.
+  # Distroless (no shell), so bucket setup is done by `pnpm storage:init` (scripts/storage-init.ts).
   minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data"]
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin-dev-only
       # Enables SSE-S3 (server-side encryption at rest) with a static dev key.
       # Format: <key-name>:<base64 32-byte key>. Replace in any non-dev environment.
       MINIO_KMS_SECRET_KEY: crm-dev-key:c2VjcmV0LWRldi1rZXktMzItYnl0ZXMtbG9uZyEhISE=
-    ports: ["9000:9000", "9001:9001"]
+    ports: ["9000:9000"]
     volumes: [miniodata:/data]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      retries: 10
-
-  # One-shot: create bucket, enforce default encryption, block public access
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      minio: { condition: service_healthy }
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 minioadmin minioadmin-dev-only &&
-      mc mb --ignore-existing local/crm-documents &&
-      mc encrypt set sse-s3 local/crm-documents &&
-      mc anonymous set none local/crm-documents &&
-      echo 'minio ready'"
-    restart: "no"
 
   mailpit:
     image: axllent/mailpit:latest
@@ -74,8 +58,8 @@ services:
     ports: ["3000:3000"]
     depends_on:
       postgres: { condition: service_healthy }
-      minio-init: { condition: service_completed_successfully }
-    command: sh -c "pnpm prisma migrate deploy && pnpm db:seed && pnpm dev"
+      minio: { condition: service_started }
+    command: sh -c "pnpm prisma migrate deploy && pnpm storage:init && pnpm db:seed && pnpm dev"
 
 volumes:
   pgdata:
