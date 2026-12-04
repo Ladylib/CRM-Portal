@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Section } from "@/components/section";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import {
   DeleteDraftForm,
@@ -19,8 +20,9 @@ import { firmToday } from "@/server/today";
 
 export const metadata: Metadata = { title: "Invoice" };
 
-export default async function InvoicePage({ params }: PageProps<"/billing/invoices/[id]">) {
+export default async function InvoicePage({ params, searchParams }: PageProps<"/billing/invoices/[id]">) {
   const { id } = await params;
+  const done = (await searchParams).done;
   const ctx = await requireStaffPage();
   const inv = await orNotFound(getInvoice(ctx, id));
   const canWrite = can(ctx, "billing:write");
@@ -58,6 +60,22 @@ export default async function InvoicePage({ params }: PageProps<"/billing/invoic
           Download PDF
         </a>
       </div>
+
+      {done === "sent" && inv.status !== "DRAFT" && (
+        <Alert role="status">
+          <AlertDescription>Sent as {inv.number}. The client&apos;s portal users have been emailed.</AlertDescription>
+        </Alert>
+      )}
+      {done === "voided" && inv.status === "VOID" && (
+        <Alert role="status">
+          <AlertDescription>Invoice voided. It no longer appears in the client portal.</AlertDescription>
+        </Alert>
+      )}
+      {done === "paid" && inv.status === "PAID" && (
+        <Alert role="status">
+          <AlertDescription>Payment recorded. The invoice is paid in full.</AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="grid content-start gap-6 lg:col-span-2">

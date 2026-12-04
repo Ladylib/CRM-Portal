@@ -75,14 +75,14 @@ export async function updateDraftAction(
 
 export async function sendInvoiceAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const id = Id.parse(formData.get("invoiceId"));
-  let number: string;
   try {
-    ({ number } = await service.sendInvoice(await getAuthContext(), id));
+    await service.sendInvoice(await getAuthContext(), id);
   } catch (err) {
     return toErrorState(err);
   }
   revalidateBilling(id);
-  return { status: "success", data: undefined, message: `Sent as ${number}.` };
+  // The send form disappears once sent, so confirm on the page itself.
+  redirect(`/billing/invoices/${id}?done=sent`);
 }
 
 export async function voidInvoiceAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -93,7 +93,7 @@ export async function voidInvoiceAction(_prev: ActionState, formData: FormData):
     return toErrorState(err);
   }
   revalidateBilling(id);
-  return { status: "success", data: undefined, message: "Invoice voided." };
+  redirect(`/billing/invoices/${id}?done=voided`);
 }
 
 export async function deleteDraftAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -123,11 +123,8 @@ export async function recordPaymentAction(
     return withValues(toErrorState(err), formData);
   }
   revalidateBilling(id);
-  return {
-    status: "success",
-    data: undefined,
-    message: paid ? "Payment recorded. Invoice paid in full." : "Payment recorded.",
-  };
+  if (paid) redirect(`/billing/invoices/${id}?done=paid`);
+  return { status: "success", data: undefined, message: "Payment recorded." };
 }
 
 /** Portal: start paying an invoice; redirects to the provider's checkout page. */
