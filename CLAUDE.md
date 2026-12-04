@@ -36,7 +36,7 @@ Mailpit UI: http://localhost:8025 · MinIO S3 API: http://localhost:9000
 Demo logins (password = `SEED_PASSWORD` in .env): partner@demo.test and reviewer@demo.test (MFA
 pre-enrolled with `E2E_TOTP_SECRET`; two people so sign-off can be demoed), preparer@demo.test /
 admin@demo.test (enrol MFA on first login),
-client.smith@demo.test (John Smith + Smith Trading Ltd; seeded document checklist and message),
+client.smith@demo.test (John Smith + Smith Trading Ltd; seeded document checklist, message and a due invoice),
 client.jones@demo.test (Jones Family Trust). Portal users sign in with a password only (no MFA yet).
 
 ## Version notes (newer than most training data)
@@ -74,6 +74,15 @@ Portal features: `documents` (uploads, request checklists), `messages` (threads 
 content-sniffed, sha256, key `clients/{clientId}/{year|general}/{category}/{uuid}`), then the virus-scan
 hook. E-sign events are idempotent through `WebhookEvent` and only move status forward.
 `STORAGE_DRIVER=memory` in integration tests; dev and e2e use MinIO.
+
+Billing (`features/billing`): money math is pure in `money.ts` (integer cents, quantities in
+hundredths, half-up per line and once for tax). Invoices are created per job as drafts; sending
+assigns `INV-{year}-{seq}` from `InvoiceCounter` inside the send transaction, sets issue/due dates
+and makes the invoice visible in the portal (`invoiceScope`: clients see SENT/PAID only). Payments
+(manual or provider) settle through `settlePayment`; provider events go through `applyPaymentEvents`
+(idempotent via `WebhookEvent`, PENDING → SUCCEEDED/FAILED compare-and-set, amount + currency
+checked). PDFs are rendered on demand by `/api/invoices/[id]/pdf` (audited, no-store; standard
+fonts need `toWinAnsi`). Billing staff need `billing:read`/`billing:write`, not document access.
 
 Request flow: **UI → server action / route handler → service → Prisma**.
 1. Parse input with the feature's Zod schema (never trust client input, including IDs).

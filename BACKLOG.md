@@ -20,8 +20,8 @@ Deferred items. Move into a phase only after review.
 - Additional jurisdictions (data-only: add `prisma/seed/jurisdictions/<code>.ts`)
 - Admin UI for editing deadline rules (Phase 3 ships read/seed-driven config)
 - Multiple tax rates / tax per line item, multi-currency invoicing
-- Partial payments / credit notes / refunds UI
-- Invoice emails (Phase 5); notification preferences / digests (Phase 4 sends one email per event)
+- Credit notes / refunds UI (staff can record partial manual payments; online checkout pays the full balance)
+- Notification preferences / digests (one email per event today)
 - Rate limiting via shared store (Redis) — MVP uses DB-backed account lockout
 - WebAuthn / passkeys; optional MFA for client users
 - Data retention and deletion policies, GDPR export
@@ -46,7 +46,6 @@ Deferred items. Move into a phase only after review.
 - Reminder emails for upcoming/overdue deadlines; iCal feed of the compliance calendar
 - Workload charts / capacity planning (dashboard shows counts only)
 - Warn before leaving the board while a move is still saving (it's lost if you navigate away)
-- Billing fields on the job (fixed fee / hourly rate) — schema exists, UI arrives in Phase 5
 
 ## Deferred from Phase 4 (client portal)
 - Message attachments (`MessageAttachment` exists; documents go through requests / job uploads today)
@@ -60,3 +59,14 @@ Deferred items. Move into a phase only after review.
 - Resend a portal invitation from the UI once it has expired (72 hours)
 - Staff-side unread badge in the navigation (the inbox shows unread per conversation)
 - Optional MFA for portal users
+
+## Deferred from Phase 5 (billing)
+- Real Stripe Checkout behind `PaymentProvider` (and Stripe's webhook signature scheme); the stub's
+  checkout page and HMAC webhook exercise the same event path
+- Invoices not tied to a job (schema allows `engagementId = null`; the UI creates invoices from a job)
+- Payment reminders for overdue invoices; statement of account per client
+- Firm/billing settings editable in the UI (they come from env today) and a logo on the PDF
+- Storing issued PDFs (rendered on demand today; a sent invoice's content can't change, only its status)
+- Expiring abandoned PENDING checkouts (each Pay click starts a new one; voiding fails open ones)
+- Revenue report by preparer/partner or by month, CSV export, cash-basis view (by payment date)
+- Line item templates / price list per form type
