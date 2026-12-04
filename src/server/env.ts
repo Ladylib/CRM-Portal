@@ -16,6 +16,13 @@ const EnvSchema = z.object({
   S3_BUCKET: z.string().min(1),
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
+  /** "memory" keeps objects in-process (integration tests only); everything else uses S3. */
+  STORAGE_DRIVER: z.enum(["s3", "memory"]).default("s3"),
+  /** Integrations: only the stubs exist so far (see src/integrations). */
+  VIRUS_SCANNER: z.enum(["stub"]).default("stub"),
+  ESIGN_PROVIDER: z.enum(["stub"]).default("stub"),
+  /** HMAC key the e-signature provider signs webhooks with. Webhooks are refused while unset. */
+  ESIGN_WEBHOOK_SECRET: z.string().min(32).optional(),
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().default(1025),
   MAIL_FROM: z.string().default("CRM Portal <no-reply@crm.localhost>"),

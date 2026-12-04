@@ -22,6 +22,12 @@ const nextConfig: NextConfig = {
   // E2E runs its own dev server; a separate build dir avoids clashing with `pnpm dev`.
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   serverExternalPackages: ["@node-rs/argon2", "pino"],
+  experimental: {
+    // Document uploads go through server actions (scanned and hashed before storage).
+    // MAX_UPLOAD_BYTES is 10 MB; the extra 1 MB covers multipart overhead.
+    serverActions: { bodySizeLimit: "11mb" },
+    proxyClientMaxBodySize: "11mb",
+  },
   turbopack: {
     rules: {
       "*.css": {

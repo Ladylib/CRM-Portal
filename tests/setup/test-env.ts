@@ -13,5 +13,7 @@ Object.assign(process.env, {
   S3_BUCKET: "crm-documents-test",
   S3_ACCESS_KEY_ID: "test",
   S3_SECRET_ACCESS_KEY: "test",
+  STORAGE_DRIVER: "memory",
+  ESIGN_WEBHOOK_SECRET: "test-esign-webhook-secret-0123456789abcdef",
   LOG_LEVEL: "silent",
 });
