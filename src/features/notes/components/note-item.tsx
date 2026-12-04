@@ -34,8 +34,8 @@ export function NoteItem({ note, clientId }: { note: NoteView; clientId: string 
 
   return (
     <article className="grid gap-2 rounded-lg border p-3" aria-label={`Note by ${note.author.name}`}>
-      <header className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span className="font-medium text-foreground">{note.author.name}</span>
+      <header className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-foreground font-medium">{note.author.name}</span>
         <time dateTime={note.createdAt.toISOString()}>{fmt.format(note.createdAt)}</time>
         {edited && <span>(edited)</span>}
         {note.isPinned && <Badge variant="outline">Pinned</Badge>}

@@ -41,7 +41,13 @@ export function AddRelationshipForm({
         options={candidates.map((c) => ({ value: c.id, label: `${c.displayName} (${c.type.toLowerCase()})` }))}
         errors={fe?.toClientId}
       />
-      <FormField label="Notes (optional)" name="notes" maxLength={500} defaultValue={submitted?.notes ?? ""} errors={fe?.notes} />
+      <FormField
+        label="Notes (optional)"
+        name="notes"
+        maxLength={500}
+        defaultValue={submitted?.notes ?? ""}
+        errors={fe?.notes}
+      />
       <Button type="submit" variant="outline" disabled={pending} className="justify-self-start">
         {pending ? "Adding…" : "Add relationship"}
       </Button>

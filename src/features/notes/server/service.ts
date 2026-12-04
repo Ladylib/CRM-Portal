@@ -31,7 +31,11 @@ export async function listNotes(ctx: AuthContext, clientId: string) {
       author: { select: { name: true } },
     },
   });
-  return notes.map((n) => ({ ...n, canEdit: n.authorId === s.userId, canDelete: n.authorId === s.userId || s.role === "PARTNER" }));
+  return notes.map((n) => ({
+    ...n,
+    canEdit: n.authorId === s.userId,
+    canDelete: n.authorId === s.userId || s.role === "PARTNER",
+  }));
 }
 
 export async function addNote(ctx: AuthContext, clientId: string, body: string) {
@@ -61,7 +65,14 @@ export async function updateNote(ctx: AuthContext, noteId: string, body: string)
   const note = await requireNote(noteId);
   if (note.authorId !== s.userId) throw new NotFoundError("Note");
   await db.note.update({ where: { id: noteId }, data: { body } });
-  await recordAudit({ action: "note.update", actorId: s.userId, actorRole: s.role, entityType: "Note", entityId: noteId, clientId: note.clientId });
+  await recordAudit({
+    action: "note.update",
+    actorId: s.userId,
+    actorRole: s.role,
+    entityType: "Note",
+    entityId: noteId,
+    clientId: note.clientId,
+  });
 }
 
 /** Soft delete; author or a partner. */
@@ -71,9 +82,19 @@ export async function deleteNote(ctx: AuthContext, noteId: string) {
   if (note.authorId !== s.userId && s.role !== "PARTNER") throw new NotFoundError("Note");
   await db.$transaction(async (tx) => {
     await tx.note.update({ where: { id: noteId }, data: { deletedAt: new Date() } });
-    await recordActivity({ clientId: note.clientId, actorId: s.userId, type: "note.deleted", summary: `${s.name} deleted a note` }, tx);
+    await recordActivity(
+      { clientId: note.clientId, actorId: s.userId, type: "note.deleted", summary: `${s.name} deleted a note` },
+      tx,
+    );
     await recordAudit(
-      { action: "note.delete", actorId: s.userId, actorRole: s.role, entityType: "Note", entityId: noteId, clientId: note.clientId },
+      {
+        action: "note.delete",
+        actorId: s.userId,
+        actorRole: s.role,
+        entityType: "Note",
+        entityId: noteId,
+        clientId: note.clientId,
+      },
       { tx },
     );
   });

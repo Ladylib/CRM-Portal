@@ -16,7 +16,10 @@ export type RelationshipTypeValue = (typeof RELATIONSHIP_TYPES)[number];
  * Semantics: `from` IS <type> OF `to` (e.g. John is DIRECTOR of Smith Trading Ltd).
  * `outgoing` is shown on the from-client's page, `incoming` on the to-client's page.
  */
-export const RELATIONSHIP_LABELS: Record<RelationshipTypeValue, { option: string; outgoing: string; incoming: string }> = {
+export const RELATIONSHIP_LABELS: Record<
+  RelationshipTypeValue,
+  { option: string; outgoing: string; incoming: string }
+> = {
   SPOUSE: { option: "is spouse / civil partner of", outgoing: "Spouse of", incoming: "Spouse of" },
   DEPENDANT: { option: "is a dependant of", outgoing: "Dependant of", incoming: "Dependant" },
   DIRECTOR: { option: "is a director of", outgoing: "Director of", incoming: "Director" },

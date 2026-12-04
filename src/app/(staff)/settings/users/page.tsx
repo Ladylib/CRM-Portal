@@ -48,7 +48,12 @@ export default async function UsersPage() {
                     <form action={setUserActiveAction}>
                       <input type="hidden" name="userId" value={u.id} />
                       <input type="hidden" name="active" value={String(!u.isActive)} />
-                      <Button type="submit" variant="outline" size="sm" aria-label={`${u.isActive ? "Deactivate" : "Reactivate"} ${u.name}`}>
+                      <Button
+                        type="submit"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`${u.isActive ? "Deactivate" : "Reactivate"} ${u.name}`}
+                      >
                         {u.isActive ? "Deactivate" : "Reactivate"}
                       </Button>
                     </form>

@@ -22,7 +22,7 @@ export function InviteUserForm({ canInvitePartner }: { canInvitePartner: boolean
           id="invite-role"
           name="role"
           defaultValue="PREPARER"
-          className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
         >
           <option value="PREPARER">Preparer</option>
           <option value="ADMIN">Admin</option>

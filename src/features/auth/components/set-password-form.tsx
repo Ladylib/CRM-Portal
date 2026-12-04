@@ -33,7 +33,9 @@ export function SetPasswordForm({ mode, loginHref }: { mode: "reset" | "invite";
     return (
       <div className="grid gap-4">
         <FormMessage state={state} />
-        <Link href={loginHref} className={buttonVariants()}>Go to sign in</Link>
+        <Link href={loginHref} className={buttonVariants()}>
+          Go to sign in
+        </Link>
       </div>
     );
   }

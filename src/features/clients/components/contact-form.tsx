@@ -7,7 +7,10 @@ import { FormMessage } from "@/components/form-message";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { ActionState } from "@/server/action";
 
-type Contact = Record<"email" | "phone" | "addressLine1" | "addressLine2" | "city" | "region" | "postalCode" | "country", string | null>;
+type Contact = Record<
+  "email" | "phone" | "addressLine1" | "addressLine2" | "city" | "region" | "postalCode" | "country",
+  string | null
+>;
 
 /** Contact-details-only editor (used by Admins). */
 export function ContactForm({
@@ -30,8 +33,18 @@ export function ContactForm({
         <legend className="mb-2 text-lg font-semibold">Contact details</legend>
         <FormField label="Email" name="email" type="email" defaultValue={v("email")} errors={fe?.email} />
         <FormField label="Phone" name="phone" type="tel" defaultValue={v("phone")} errors={fe?.phone} />
-        <FormField label="Address line 1" name="addressLine1" defaultValue={v("addressLine1")} errors={fe?.addressLine1} />
-        <FormField label="Address line 2" name="addressLine2" defaultValue={v("addressLine2")} errors={fe?.addressLine2} />
+        <FormField
+          label="Address line 1"
+          name="addressLine1"
+          defaultValue={v("addressLine1")}
+          errors={fe?.addressLine1}
+        />
+        <FormField
+          label="Address line 2"
+          name="addressLine2"
+          defaultValue={v("addressLine2")}
+          errors={fe?.addressLine2}
+        />
         <FormField label="Town / city" name="city" defaultValue={v("city")} errors={fe?.city} />
         <FormField label="County / region" name="region" defaultValue={v("region")} errors={fe?.region} />
         <FormField label="Postcode" name="postalCode" defaultValue={v("postalCode")} errors={fe?.postalCode} />

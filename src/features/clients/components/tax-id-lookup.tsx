@@ -14,12 +14,23 @@ export function TaxIdLookup() {
     <form action={action} className="grid gap-1.5" noValidate>
       <Label htmlFor="taxid-lookup">Find by tax ID</Label>
       <div className="flex gap-2">
-        <Input id="taxid-lookup" name="taxId" autoComplete="off" spellCheck={false} className="w-44" aria-describedby="taxid-lookup-msg" />
+        <Input
+          id="taxid-lookup"
+          name="taxId"
+          autoComplete="off"
+          spellCheck={false}
+          className="w-44"
+          aria-describedby="taxid-lookup-msg"
+        />
         <Button type="submit" variant="outline" disabled={pending}>
           Find
         </Button>
       </div>
-      <p id="taxid-lookup-msg" role={state.status === "error" ? "alert" : undefined} className="min-h-5 text-sm text-destructive">
+      <p
+        id="taxid-lookup-msg"
+        role={state.status === "error" ? "alert" : undefined}
+        className="text-destructive min-h-5 text-sm"
+      >
         {state.status === "error" ? (state.fieldErrors?.taxId?.[0] ?? state.message) : ""}
       </p>
     </form>

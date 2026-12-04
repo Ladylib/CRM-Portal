@@ -10,7 +10,16 @@ import type { ClientInput, ClientListQuery, ContactInput } from "../schemas";
 
 export const PAGE_SIZE = 25;
 
-const CONTACT_FIELDS = ["email", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country"] as const;
+const CONTACT_FIELDS = [
+  "email",
+  "phone",
+  "addressLine1",
+  "addressLine2",
+  "city",
+  "region",
+  "postalCode",
+  "country",
+] as const;
 
 // Fields compared to work out "what changed" for the timeline and audit (names only, never values).
 const TRACKED_FIELDS = [
@@ -131,7 +140,12 @@ export async function findClientIdByTaxId(ctx: AuthContext, taxId: string): Prom
   const s = staff(ctx);
   assertCan(s, "client:readSensitive");
   const client = await db.client.findFirst({ where: { taxIdHash: blindIndex(taxId) }, select: { id: true } });
-  await recordAudit({ action: "client.taxid.search", actorId: s.userId, actorRole: s.role, metadata: { found: Boolean(client) } });
+  await recordAudit({
+    action: "client.taxid.search",
+    actorId: s.userId,
+    actorRole: s.role,
+    metadata: { found: Boolean(client) },
+  });
   if (!client) throw new NotFoundError("Client");
   return client.id;
 }
@@ -161,7 +175,9 @@ export async function getClientFormOptions(ctx: AuthContext) {
 async function validateReferences(input: ClientInput, tx: DbTx) {
   const jurisdiction = await tx.jurisdiction.findUnique({ where: { id: input.jurisdictionId } });
   if (!jurisdiction || !jurisdiction.isActive) {
-    throw new ValidationError("Please fix the highlighted fields.", { jurisdictionId: ["Choose a valid jurisdiction."] });
+    throw new ValidationError("Please fix the highlighted fields.", {
+      jurisdictionId: ["Choose a valid jurisdiction."],
+    });
   }
   if (input.taxId) {
     const normalised = input.taxId.replace(/[\s-]/g, "");
@@ -175,7 +191,8 @@ async function validateReferences(input: ClientInput, tx: DbTx) {
     const manager = await tx.user.findFirst({
       where: { id: input.managerId, isActive: true, role: { in: ["PARTNER", "PREPARER"] } },
     });
-    if (!manager) throw new ValidationError("Please fix the highlighted fields.", { managerId: ["Choose a valid manager."] });
+    if (!manager)
+      throw new ValidationError("Please fix the highlighted fields.", { managerId: ["Choose a valid manager."] });
   }
 }
 
@@ -223,7 +240,9 @@ async function assertTaxIdUnique(taxId: string, exceptClientId: string | undefin
     select: { id: true },
   });
   if (clash) {
-    throw new ValidationError("Please fix the highlighted fields.", { taxId: ["Another client already has this tax ID."] });
+    throw new ValidationError("Please fix the highlighted fields.", {
+      taxId: ["Another client already has this tax ID."],
+    });
   }
 }
 
@@ -246,7 +265,14 @@ export async function createClient(ctx: AuthContext, input: ClientInput) {
       tx,
     );
     await recordAudit(
-      { action: "client.create", actorId: s.userId, actorRole: s.role, entityType: "Client", entityId: client.id, clientId: client.id },
+      {
+        action: "client.create",
+        actorId: s.userId,
+        actorRole: s.role,
+        entityType: "Client",
+        entityId: client.id,
+        clientId: client.id,
+      },
       { tx },
     );
     return { id: client.id };
@@ -320,7 +346,15 @@ export async function updateClientContact(ctx: AuthContext, id: string, input: C
       tx,
     );
     await recordAudit(
-      { action: "client.update", actorId: s.userId, actorRole: s.role, entityType: "Client", entityId: id, clientId: id, metadata: { fields: changed } },
+      {
+        action: "client.update",
+        actorId: s.userId,
+        actorRole: s.role,
+        entityType: "Client",
+        entityId: id,
+        clientId: id,
+        metadata: { fields: changed },
+      },
       { tx },
     );
     return { id, changed };
@@ -338,9 +372,19 @@ export async function setClientArchived(ctx: AuthContext, id: string, archived: 
       data: archived ? { status: "ARCHIVED", archivedAt: new Date() } : { status: "ACTIVE", archivedAt: null },
     });
     const verb = archived ? "archived" : "restored";
-    await recordActivity({ clientId: id, actorId: s.userId, type: `client.${verb}`, summary: `${s.name} ${verb} this client` }, tx);
+    await recordActivity(
+      { clientId: id, actorId: s.userId, type: `client.${verb}`, summary: `${s.name} ${verb} this client` },
+      tx,
+    );
     await recordAudit(
-      { action: archived ? "client.archive" : "client.restore", actorId: s.userId, actorRole: s.role, entityType: "Client", entityId: id, clientId: id },
+      {
+        action: archived ? "client.archive" : "client.restore",
+        actorId: s.userId,
+        actorRole: s.role,
+        entityType: "Client",
+        entityId: id,
+        clientId: id,
+      },
       { tx },
     );
   });

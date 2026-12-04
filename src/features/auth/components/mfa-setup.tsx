@@ -11,9 +11,12 @@ import { beginMfaAction, confirmMfaAction, type MfaSetupData } from "../server/a
 export function MfaSetup() {
   const [setup, setSetup] = useState<ActionState<MfaSetupData>>({ status: "idle" });
   const [loading, startLoading] = useTransition();
-  const [state, confirm, pending] = useActionState<ActionState<{ recoveryCodes: string[] }>, FormData>(confirmMfaAction, {
-    status: "idle",
-  });
+  const [state, confirm, pending] = useActionState<ActionState<{ recoveryCodes: string[] }>, FormData>(
+    confirmMfaAction,
+    {
+      status: "idle",
+    },
+  );
 
   // Each call generates a new secret, so guard against React StrictMode's double effect run.
   const started = useRef(false);
@@ -32,7 +35,9 @@ export function MfaSetup() {
             <li key={c}>{c}</li>
           ))}
         </ul>
-        <Link href="/dashboard" className={buttonVariants()}>I&apos;ve saved my codes — continue</Link>
+        <Link href="/dashboard" className={buttonVariants()}>
+          I&apos;ve saved my codes — continue
+        </Link>
       </div>
     );
   }
@@ -48,12 +53,18 @@ export function MfaSetup() {
         <li>Enter the 6-digit code it shows.</li>
       </ol>
       {/* eslint-disable-next-line @next/next/no-img-element -- data URL generated server-side */}
-      <img src={setup.data.qrDataUrl} alt="QR code for your authenticator app" width={180} height={180} className="mx-auto" />
+      <img
+        src={setup.data.qrDataUrl}
+        alt="QR code for your authenticator app"
+        width={180}
+        height={180}
+        className="mx-auto"
+      />
       <div>
-        <p className="text-sm text-muted-foreground" id="setup-key-label">
+        <p className="text-muted-foreground text-sm" id="setup-key-label">
           Setup key
         </p>
-        <code aria-labelledby="setup-key-label" className="block break-all rounded bg-muted p-2 text-sm">
+        <code aria-labelledby="setup-key-label" className="bg-muted block rounded p-2 text-sm break-all">
           {setup.data.secret}
         </code>
       </div>

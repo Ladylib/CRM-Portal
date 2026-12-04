@@ -28,8 +28,7 @@ export type AuthenticatedUser = {
 };
 
 export type AuthResult =
-  | { ok: true; user: AuthenticatedUser }
-  | { ok: false; reason: "invalid" | "locked" | "mfa_required" | "mfa_invalid" };
+  { ok: true; user: AuthenticatedUser } | { ok: false; reason: "invalid" | "locked" | "mfa_required" | "mfa_invalid" };
 
 // ───────────────────────── Login ─────────────────────────
 
@@ -39,7 +38,12 @@ export async function authenticate(input: LoginInput, meta: RequestMeta = {}): P
   if (!user || !user.passwordHash || !user.isActive) {
     await fakeVerify(input.password);
     await recordAudit(
-      { action: "auth.login.failure", actorId: user?.id, actorRole: user?.role, metadata: { reason: "unknown_or_inactive" } },
+      {
+        action: "auth.login.failure",
+        actorId: user?.id,
+        actorRole: user?.role,
+        metadata: { reason: "unknown_or_inactive" },
+      },
       { meta },
     );
     return { ok: false, reason: "invalid" };
@@ -138,7 +142,10 @@ async function consumeSecondFactor(
  * login action can redirect in a single hop (chained redirects leave the URL stale).
  */
 export async function postLoginPath(email: string): Promise<"/portal" | "/mfa/setup" | "/dashboard" | "/login"> {
-  const user = await db.user.findUnique({ where: { email }, select: { role: true, mfaEnabledAt: true, isActive: true } });
+  const user = await db.user.findUnique({
+    where: { email },
+    select: { role: true, mfaEnabledAt: true, isActive: true },
+  });
   if (!user?.isActive) return "/login";
   if (user.role === "CLIENT") return "/portal";
   return user.mfaEnabledAt ? "/dashboard" : "/mfa/setup";
@@ -176,7 +183,9 @@ export async function confirmMfaEnrolment(ctx: SessionUserContext, code: string)
   const codes = generateRecoveryCodes();
   await db.$transaction(async (tx) => {
     await tx.mfaRecoveryCode.deleteMany({ where: { userId: user.id } });
-    await tx.mfaRecoveryCode.createMany({ data: codes.map((c) => ({ userId: user.id, codeHash: hashRecoveryCode(c) })) });
+    await tx.mfaRecoveryCode.createMany({
+      data: codes.map((c) => ({ userId: user.id, codeHash: hashRecoveryCode(c) })),
+    });
     await tx.user.update({ where: { id: user.id }, data: { mfaEnabledAt: new Date(), mfaLastUsedStep: check.step } });
     await recordAudit({ action: "auth.mfa.enrolled", actorId: user.id, actorRole: user.role }, { tx });
   });
@@ -213,7 +222,10 @@ async function consumeToken(type: "PASSWORD_RESET" | "INVITE", token: string) {
   if (!record || record.type !== type || record.usedAt || record.expiresAt < new Date()) {
     throw new ValidationError("This link is invalid or has expired.");
   }
-  const claimed = await db.authToken.updateMany({ where: { id: record.id, usedAt: null }, data: { usedAt: new Date() } });
+  const claimed = await db.authToken.updateMany({
+    where: { id: record.id, usedAt: null },
+    data: { usedAt: new Date() },
+  });
   if (claimed.count !== 1) throw new ValidationError("This link is invalid or has expired.");
   return record;
 }
@@ -245,10 +257,14 @@ export async function acceptInvite(token: string, password: string) {
 
 // ───────────────────────── User administration ─────────────────────────
 
-export async function inviteStaffUser(ctx: StaffContext, input: { email: string; name: string; role: "PARTNER" | "PREPARER" | "ADMIN" }) {
+export async function inviteStaffUser(
+  ctx: StaffContext,
+  input: { email: string; name: string; role: "PARTNER" | "PREPARER" | "ADMIN" },
+) {
   assertCan(ctx, "users:manage");
   // Only partners may create partners.
-  if (input.role === "PARTNER" && ctx.role !== "PARTNER") throw new ValidationError("Only a partner can invite a partner.");
+  if (input.role === "PARTNER" && ctx.role !== "PARTNER")
+    throw new ValidationError("Only a partner can invite a partner.");
   const existing = await db.user.findUnique({ where: { email: input.email } });
   if (existing) throw new ConflictError("A user with that email already exists.");
 
@@ -264,7 +280,14 @@ export async function inviteStaffUser(ctx: StaffContext, input: { email: string;
       },
     });
     await recordAudit(
-      { action: "user.invited", actorId: ctx.userId, actorRole: ctx.role, entityType: "User", entityId: u.id, metadata: { role: input.role } },
+      {
+        action: "user.invited",
+        actorId: ctx.userId,
+        actorRole: ctx.role,
+        entityType: "User",
+        entityId: u.id,
+        metadata: { role: input.role },
+      },
       { tx },
     );
     return u;
@@ -282,7 +305,16 @@ export async function listStaffUsers(ctx: StaffContext) {
   return db.user.findMany({
     where: { role: { not: "CLIENT" } },
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
-    select: { id: true, name: true, email: true, role: true, isActive: true, mfaEnabledAt: true, lastLoginAt: true, passwordHash: false },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      isActive: true,
+      mfaEnabledAt: true,
+      lastLoginAt: true,
+      passwordHash: false,
+    },
   });
 }
 

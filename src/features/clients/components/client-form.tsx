@@ -40,7 +40,20 @@ type Options = {
   managers: Array<{ id: string; name: string }>;
 };
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
 export function ClientForm({
   action,
@@ -94,13 +107,39 @@ export function ClientForm({
 
         {type === "INDIVIDUAL" ? (
           <>
-            <FormField label="First name" name="firstName" defaultValue={v("firstName")} autoComplete="off" required errors={fe?.firstName} />
-            <FormField label="Last name" name="lastName" defaultValue={v("lastName")} autoComplete="off" required errors={fe?.lastName} />
-            <FormField label="Date of birth" name="dateOfBirth" type="date" defaultValue={v("dateOfBirth")} errors={fe?.dateOfBirth} />
+            <FormField
+              label="First name"
+              name="firstName"
+              defaultValue={v("firstName")}
+              autoComplete="off"
+              required
+              errors={fe?.firstName}
+            />
+            <FormField
+              label="Last name"
+              name="lastName"
+              defaultValue={v("lastName")}
+              autoComplete="off"
+              required
+              errors={fe?.lastName}
+            />
+            <FormField
+              label="Date of birth"
+              name="dateOfBirth"
+              type="date"
+              defaultValue={v("dateOfBirth")}
+              errors={fe?.dateOfBirth}
+            />
           </>
         ) : (
           <>
-            <FormField label="Legal name" name="legalName" defaultValue={v("legalName")} required errors={fe?.legalName} />
+            <FormField
+              label="Legal name"
+              name="legalName"
+              defaultValue={v("legalName")}
+              required
+              errors={fe?.legalName}
+            />
             <FormField
               label={type === "COMPANY" ? "Company number" : "Registration number"}
               name="registrationNumber"
@@ -133,7 +172,11 @@ export function ClientForm({
           name="taxId"
           autoComplete="off"
           spellCheck={false}
-          hint={isEdit && initial?.taxIdLast4 ? `Currently ending ${initial.taxIdLast4}. Leave blank to keep it.` : "Stored encrypted."}
+          hint={
+            isEdit && initial?.taxIdLast4
+              ? `Currently ending ${initial.taxIdLast4}. Leave blank to keep it.`
+              : "Stored encrypted."
+          }
           errors={fe?.taxId}
         />
         <SelectField
@@ -158,10 +201,34 @@ export function ClientForm({
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-2 text-lg font-semibold">Contact</legend>
-        <FormField label="Email" name="email" type="email" defaultValue={v("email")} autoComplete="off" errors={fe?.email} />
-        <FormField label="Phone" name="phone" type="tel" defaultValue={v("phone")} autoComplete="off" errors={fe?.phone} />
-        <FormField label="Address line 1" name="addressLine1" defaultValue={v("addressLine1")} errors={fe?.addressLine1} />
-        <FormField label="Address line 2" name="addressLine2" defaultValue={v("addressLine2")} errors={fe?.addressLine2} />
+        <FormField
+          label="Email"
+          name="email"
+          type="email"
+          defaultValue={v("email")}
+          autoComplete="off"
+          errors={fe?.email}
+        />
+        <FormField
+          label="Phone"
+          name="phone"
+          type="tel"
+          defaultValue={v("phone")}
+          autoComplete="off"
+          errors={fe?.phone}
+        />
+        <FormField
+          label="Address line 1"
+          name="addressLine1"
+          defaultValue={v("addressLine1")}
+          errors={fe?.addressLine1}
+        />
+        <FormField
+          label="Address line 2"
+          name="addressLine2"
+          defaultValue={v("addressLine2")}
+          errors={fe?.addressLine2}
+        />
         <FormField label="Town / city" name="city" defaultValue={v("city")} errors={fe?.city} />
         <FormField label="County / region" name="region" defaultValue={v("region")} errors={fe?.region} />
         <FormField label="Postcode" name="postalCode" defaultValue={v("postalCode")} errors={fe?.postalCode} />

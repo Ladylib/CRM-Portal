@@ -27,9 +27,20 @@ export async function addTagToClient(ctx: AuthContext, clientId: string, name: s
     const existing = await tx.clientTag.findUnique({ where: { clientId_tagId: { clientId, tagId: tag.id } } });
     if (existing) return { tagId: tag.id };
     await tx.clientTag.create({ data: { clientId, tagId: tag.id } });
-    await recordActivity({ clientId, actorId: ctx.userId, type: "tag.added", summary: `${ctx.name} added tag "${tag.name}"` }, tx);
+    await recordActivity(
+      { clientId, actorId: ctx.userId, type: "tag.added", summary: `${ctx.name} added tag "${tag.name}"` },
+      tx,
+    );
     await recordAudit(
-      { action: "client.tag.add", actorId: ctx.userId, actorRole: ctx.role, entityType: "Client", entityId: clientId, clientId, metadata: { tagId: tag.id } },
+      {
+        action: "client.tag.add",
+        actorId: ctx.userId,
+        actorRole: ctx.role,
+        entityType: "Client",
+        entityId: clientId,
+        clientId,
+        metadata: { tagId: tag.id },
+      },
       { tx },
     );
     return { tagId: tag.id };
@@ -40,7 +51,10 @@ export async function removeTagFromClient(ctx: AuthContext, clientId: string, ta
   assertStaff(ctx);
   assertCan(ctx, "client:write");
   await db.$transaction(async (tx) => {
-    const link = await tx.clientTag.findUnique({ where: { clientId_tagId: { clientId, tagId } }, include: { tag: true } });
+    const link = await tx.clientTag.findUnique({
+      where: { clientId_tagId: { clientId, tagId } },
+      include: { tag: true },
+    });
     if (!link) throw new NotFoundError("Tag");
     await tx.clientTag.delete({ where: { clientId_tagId: { clientId, tagId } } });
     await recordActivity(
@@ -48,7 +62,15 @@ export async function removeTagFromClient(ctx: AuthContext, clientId: string, ta
       tx,
     );
     await recordAudit(
-      { action: "client.tag.remove", actorId: ctx.userId, actorRole: ctx.role, entityType: "Client", entityId: clientId, clientId, metadata: { tagId } },
+      {
+        action: "client.tag.remove",
+        actorId: ctx.userId,
+        actorRole: ctx.role,
+        entityType: "Client",
+        entityId: clientId,
+        clientId,
+        metadata: { tagId },
+      },
       { tx },
     );
   });

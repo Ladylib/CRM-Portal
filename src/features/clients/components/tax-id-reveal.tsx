@@ -45,7 +45,7 @@ export function TaxIdReveal({ clientId, last4, canReveal }: { clientId: string; 
         </Button>
       )}
       {error && (
-        <span role="alert" className="text-sm text-destructive">
+        <span role="alert" className="text-destructive text-sm">
           {error}
         </span>
       )}

@@ -30,7 +30,7 @@ export function TagEditor({
   return (
     <div className="grid gap-3">
       {tags.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No tags.</p>
+        <p className="text-muted-foreground text-sm">No tags.</p>
       ) : (
         <ul className="flex flex-wrap gap-2" aria-label="Tags">
           {tags.map((t) => (
@@ -43,7 +43,7 @@ export function TagEditor({
                     <input type="hidden" name="tagId" value={t.id} />
                     <button
                       type="submit"
-                      className="ml-1 rounded-sm px-1 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                      className="hover:bg-muted focus-visible:outline-ring ml-1 rounded-sm px-1 focus-visible:outline-2"
                       aria-label={`Remove tag ${t.name}`}
                     >
                       ×
@@ -79,7 +79,11 @@ export function TagEditor({
               Add
             </Button>
           </div>
-          <p id={`add-tag-msg-${clientId}`} role={state.status === "error" ? "alert" : undefined} className="text-sm text-destructive">
+          <p
+            id={`add-tag-msg-${clientId}`}
+            role={state.status === "error" ? "alert" : undefined}
+            className="text-destructive text-sm"
+          >
             {state.status === "error" ? (state.fieldErrors?.name?.[0] ?? state.message) : ""}
           </p>
         </form>

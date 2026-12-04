@@ -24,7 +24,11 @@ export async function createClientAction(_prev: ActionState, formData: FormData)
   redirect(`/clients/${id}`);
 }
 
-export async function updateClientAction(clientId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function updateClientAction(
+  clientId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const id = IdSchema.parse(clientId);
   const parsed = parseInput(ClientInputSchema, formData);
   if (!parsed.ok) return withValues(parsed.state, formData, OMIT);
@@ -37,7 +41,11 @@ export async function updateClientAction(clientId: string, _prev: ActionState, f
   redirect(`/clients/${id}`);
 }
 
-export async function updateContactAction(clientId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function updateContactAction(
+  clientId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const id = IdSchema.parse(clientId);
   const parsed = parseInput(ContactSchema, formData);
   if (!parsed.ok) return withValues(parsed.state, formData);

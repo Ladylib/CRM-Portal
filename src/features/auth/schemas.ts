@@ -42,7 +42,10 @@ export const SetPasswordSchema = z
 export const RequestResetSchema = z.object({ email: EmailSchema });
 
 export const MfaCodeSchema = z.object({
-  code: z.string().trim().regex(/^\d{6}$/, { error: "Enter the 6-digit code from your app." }),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, { error: "Enter the 6-digit code from your app." }),
 });
 
 export const InviteUserSchema = z.object({

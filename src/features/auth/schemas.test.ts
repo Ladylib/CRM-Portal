@@ -15,12 +15,22 @@ describe("auth schemas", () => {
   it("enforces password length and confirmation", () => {
     const token = "a".repeat(43);
     expect(SetPasswordSchema.safeParse({ token, password: "short", confirmPassword: "short" }).success).toBe(false);
-    expect(SetPasswordSchema.safeParse({ token, password: "long-enough-pass", confirmPassword: "different-pass!" }).success).toBe(false);
-    expect(SetPasswordSchema.safeParse({ token, password: "long-enough-pass", confirmPassword: "long-enough-pass" }).success).toBe(true);
+    expect(
+      SetPasswordSchema.safeParse({ token, password: "long-enough-pass", confirmPassword: "different-pass!" }).success,
+    ).toBe(false);
+    expect(
+      SetPasswordSchema.safeParse({ token, password: "long-enough-pass", confirmPassword: "long-enough-pass" }).success,
+    ).toBe(true);
   });
 
   it("rejects malformed tokens", () => {
-    expect(SetPasswordSchema.safeParse({ token: "../../etc", password: "long-enough-pass", confirmPassword: "long-enough-pass" }).success).toBe(false);
+    expect(
+      SetPasswordSchema.safeParse({
+        token: "../../etc",
+        password: "long-enough-pass",
+        confirmPassword: "long-enough-pass",
+      }).success,
+    ).toBe(false);
   });
 
   it("does not allow inviting CLIENT users from the staff form", () => {

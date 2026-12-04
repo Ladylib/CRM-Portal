@@ -15,7 +15,11 @@ async function main() {
       const password = process.env.SEED_PASSWORD;
       if (!password) throw new Error("SEED_PASSWORD is required to seed demo users");
       const gb = seeded.find((j) => j.code === "GB")!;
-      const { users } = await seedDemo(db, { password, totpSecret: process.env.E2E_TOTP_SECRET, jurisdictionId: gb.id });
+      const { users } = await seedDemo(db, {
+        password,
+        totpSecret: process.env.E2E_TOTP_SECRET,
+        jurisdictionId: gb.id,
+      });
       console.log(`Seeded demo users: ${[...users.keys()].join(", ")}`);
     }
   } finally {

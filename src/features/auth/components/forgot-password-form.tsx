@@ -9,7 +9,9 @@ import type { ActionState } from "@/server/action";
 import { requestPasswordResetAction } from "../server/actions";
 
 export function ForgotPasswordForm({ loginHref }: { loginHref: string }) {
-  const [state, action, pending] = useActionState<ActionState, FormData>(requestPasswordResetAction, { status: "idle" });
+  const [state, action, pending] = useActionState<ActionState, FormData>(requestPasswordResetAction, {
+    status: "idle",
+  });
   return (
     <form action={action} className="grid gap-4" noValidate>
       <FormMessage state={state} />

@@ -52,7 +52,14 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
       <form method="get" role="search" aria-label="Filter clients" className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="q">Search</Label>
-          <Input id="q" name="q" type="search" defaultValue={query.q} placeholder="Name, email or company no." className="w-64" />
+          <Input
+            id="q"
+            name="q"
+            type="search"
+            defaultValue={query.q}
+            placeholder="Name, email or company no."
+            className="w-64"
+          />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="type">Type</Label>
@@ -108,7 +115,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
         )}
       </form>
 
-      <p className="text-sm text-muted-foreground" role="status">
+      <p className="text-muted-foreground text-sm" role="status">
         {result.total === 1 ? "1 client" : `${result.total} clients`}
         {filtered ? " match these filters" : ""}
       </p>
@@ -132,7 +139,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
                   <Link href={`/clients/${c.id}`} className="font-medium underline-offset-4 hover:underline">
                     {c.displayName}
                   </Link>
-                  {c.email && <div className="text-xs text-muted-foreground">{c.email}</div>}
+                  {c.email && <div className="text-muted-foreground text-xs">{c.email}</div>}
                 </TableCell>
                 <TableCell>{CLIENT_TYPE_LABEL[c.type]}</TableCell>
                 <TableCell className="font-mono">{c.taxIdLast4 ? `••••${c.taxIdLast4}` : "—"}</TableCell>
@@ -155,7 +162,11 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
 
       {result.pageCount > 1 && (
         <nav aria-label="Pagination" className="flex items-center gap-4 text-sm">
-          {result.page > 1 ? <Link href={pageHref(query, result.page - 1)}>Previous</Link> : <span aria-hidden>Previous</span>}
+          {result.page > 1 ? (
+            <Link href={pageHref(query, result.page - 1)}>Previous</Link>
+          ) : (
+            <span aria-hidden>Previous</span>
+          )}
           <span>
             Page {result.page} of {result.pageCount}
           </span>

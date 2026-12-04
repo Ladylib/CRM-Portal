@@ -19,7 +19,10 @@ const RULES: Record<RelationshipType, { from: ClientType[]; to: ClientType[] }> 
   PARTNER: { from: ["INDIVIDUAL", "COMPANY"], to: ["PARTNERSHIP"] },
   TRUSTEE: { from: ["INDIVIDUAL", "COMPANY"], to: ["TRUST"] },
   BENEFICIARY: { from: ["INDIVIDUAL", "COMPANY", "TRUST"], to: ["TRUST"] },
-  RELATED_ENTITY: { from: ["COMPANY", "PARTNERSHIP", "TRUST", "INDIVIDUAL"], to: ["COMPANY", "PARTNERSHIP", "TRUST", "INDIVIDUAL"] },
+  RELATED_ENTITY: {
+    from: ["COMPANY", "PARTNERSHIP", "TRUST", "INDIVIDUAL"],
+    to: ["COMPANY", "PARTNERSHIP", "TRUST", "INDIVIDUAL"],
+  },
 };
 
 export async function listRelationships(ctx: AuthContext, clientId: string) {
@@ -33,8 +36,20 @@ export async function listRelationships(ctx: AuthContext, clientId: string) {
     db.clientRelationship.findMany({ where: { toClientId: clientId }, include: { from: other } }),
   ]);
   return [
-    ...outgoing.map((r) => ({ id: r.id, type: r.type, label: RELATIONSHIP_LABELS[r.type].outgoing, notes: r.notes, other: r.to })),
-    ...incoming.map((r) => ({ id: r.id, type: r.type, label: RELATIONSHIP_LABELS[r.type].incoming, notes: r.notes, other: r.from })),
+    ...outgoing.map((r) => ({
+      id: r.id,
+      type: r.type,
+      label: RELATIONSHIP_LABELS[r.type].outgoing,
+      notes: r.notes,
+      other: r.to,
+    })),
+    ...incoming.map((r) => ({
+      id: r.id,
+      type: r.type,
+      label: RELATIONSHIP_LABELS[r.type].incoming,
+      notes: r.notes,
+      other: r.from,
+    })),
   ].sort((a, b) => a.label.localeCompare(b.label) || a.other.displayName.localeCompare(b.other.displayName));
 }
 
