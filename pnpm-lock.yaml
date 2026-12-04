@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@auth/core':
+        specifier: 0.41.3
+        version: 0.41.3(nodemailer@8.0.11)
       '@aws-sdk/client-s3':
         specifier: ^3.1184.0
         version: 3.1184.0
