@@ -24,7 +24,8 @@ test("wrong password shows a generic error", async ({ page }) => {
   await page.getByLabel("Email").fill("preparer@demo.test");
   await page.getByLabel("Password").fill("not-the-password");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toContainText("Email or password is incorrect");
+  // (Next.js also renders an empty role="alert" route announcer, so match by text.)
+  await expect(page.getByRole("alert").filter({ hasText: "Email or password is incorrect" })).toBeVisible();
 });
 
 test("staff sign in with password + TOTP and reach the dashboard", async ({ page }) => {

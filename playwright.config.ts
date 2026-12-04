@@ -11,6 +11,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   globalSetup: "./tests/e2e/global-setup.ts",
+  // Dev server compiles each route on first hit, and argon2 hashing is deliberately slow.
+  expect: { timeout: 20_000 },
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
