@@ -1,4 +1,10 @@
-import type { BusinessDayAdjust, ClientType, DeadlineAnchor, DeadlineKind } from "../../../src/generated/prisma/enums";
+import type {
+  BusinessDayAdjust,
+  ClientType,
+  DeadlineAnchor,
+  DeadlineKind,
+  PeriodBasis,
+} from "../../../src/generated/prisma/enums";
 
 /**
  * Shape of a jurisdiction data file. Adding a jurisdiction = adding one of these files and
@@ -17,6 +23,8 @@ export type JurisdictionSeed = {
     name: string;
     description?: string;
     entityTypes: ClientType[];
+    /** Default TAX_YEAR. ACCOUNTING_PERIOD = derived from the client's fiscal year end. */
+    periodBasis?: PeriodBasis;
     deadlines: Array<{
       name: string;
       kind: DeadlineKind;

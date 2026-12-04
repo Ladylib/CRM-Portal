@@ -26,43 +26,43 @@ enum AuthTokenType {
 }
 
 model User {
-  id               String    @id @default(cuid())
-  email            String    @unique // stored lower-cased
-  name             String
-  role             Role
-  passwordHash     String? // argon2id; null until invite accepted
-  isActive         Boolean   @default(true)
-  mfaSecretEnc     String? // AES-256-GCM encrypted base32 TOTP secret
-  mfaEnabledAt     DateTime?
-  mfaLastUsedStep  Int? // last accepted TOTP time-step (replay protection)
-  failedLogins     Int       @default(0)
-  lockedUntil      DateTime?
-  sessionVersion   Int       @default(0) // bump to revoke all JWT sessions
-  lastLoginAt      DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  email           String    @unique // stored lower-cased
+  name            String
+  role            Role
+  passwordHash    String? // argon2id; null until invite accepted
+  isActive        Boolean   @default(true)
+  mfaSecretEnc    String? // AES-256-GCM encrypted base32 TOTP secret
+  mfaEnabledAt    DateTime?
+  mfaLastUsedStep Int? // last accepted TOTP time-step (replay protection)
+  failedLogins    Int       @default(0)
+  lockedUntil     DateTime?
+  sessionVersion  Int       @default(0) // bump to revoke all JWT sessions
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   recoveryCodes    MfaRecoveryCode[]
   tokens           AuthToken[]
-  clientAccess     ClientPortalAccess[]   @relation("PortalUser")
-  accessGranted    ClientPortalAccess[]   @relation("PortalGrantor")
+  clientAccess     ClientPortalAccess[]     @relation("PortalUser")
+  accessGranted    ClientPortalAccess[]     @relation("PortalGrantor")
   auditEntries     AuditLog[]
-  managedClients   Client[]               @relation("ClientManager")
+  managedClients   Client[]                 @relation("ClientManager")
   notes            Note[]
   activity         ActivityEvent[]
-  preparing        Engagement[]           @relation("EngPreparer")
-  reviewing        Engagement[]           @relation("EngReviewer")
-  partnering       Engagement[]           @relation("EngPartner")
-  preparedSignoffs Engagement[]           @relation("EngPreparedBy")
-  reviewedSignoffs Engagement[]           @relation("EngReviewedBy")
+  preparing        Engagement[]             @relation("EngPreparer")
+  reviewing        Engagement[]             @relation("EngReviewer")
+  partnering       Engagement[]             @relation("EngPartner")
+  preparedSignoffs Engagement[]             @relation("EngPreparedBy")
+  reviewedSignoffs Engagement[]             @relation("EngReviewedBy")
   statusChanges    EngagementStatusChange[]
   extensions       Extension[]
   docRequests      DocumentRequest[]
   documents        Document[]
   messages         Message[]
   readStates       ThreadReadState[]
-  signatureSigner  SignatureRequest[]     @relation("Signer")
-  signatureCreator SignatureRequest[]     @relation("SignatureCreator")
+  signatureSigner  SignatureRequest[]       @relation("Signer")
+  signatureCreator SignatureRequest[]       @relation("SignatureCreator")
   invoices         Invoice[]
 }
 
@@ -143,6 +143,12 @@ enum BusinessDayAdjust {
   PREVIOUS
 }
 
+/// How an engagement's default period is derived for a form.
+enum PeriodBasis {
+  TAX_YEAR // jurisdiction personal tax year (e.g. UK 6 Apr – 5 Apr)
+  ACCOUNTING_PERIOD // client's fiscal year end (e.g. company accounts)
+}
+
 model Jurisdiction {
   id                      String   @id @default(cuid())
   code                    String   @unique
@@ -163,14 +169,15 @@ model Jurisdiction {
 }
 
 model TaxFormType {
-  id             String       @id @default(cuid())
+  id             String         @id @default(cuid())
   jurisdictionId String
   code           String
   name           String
   description    String?
   entityTypes    ClientType[]
-  isActive       Boolean      @default(true)
-  jurisdiction   Jurisdiction @relation(fields: [jurisdictionId], references: [id])
+  periodBasis    PeriodBasis    @default(TAX_YEAR)
+  isActive       Boolean        @default(true)
+  jurisdiction   Jurisdiction   @relation(fields: [jurisdictionId], references: [id])
   deadlineRules  DeadlineRule[]
   engagements    Engagement[]
 
@@ -387,6 +394,7 @@ model Engagement {
   id              String           @id @default(cuid())
   clientId        String
   formTypeId      String
+  /// Calendar year in which the period ends (UK 2025/26 = 2026).
   taxYear         Int
   name            String
   periodStart     DateTime         @db.Date
@@ -677,7 +685,8 @@ enum InvoiceStatus {
   SENT
   PAID
   VOID
-} // "Overdue" = SENT && dueDate < today (computed)
+}
+// "Overdue" = SENT && dueDate < today (computed)
 
 enum LineKind {
   FIXED
@@ -693,29 +702,29 @@ enum PaymentStatus {
 }
 
 model Invoice {
-  id              String        @id @default(cuid())
-  number          String        @unique
+  id              String            @id @default(cuid())
+  number          String            @unique
   clientId        String
   engagementId    String?
-  status          InvoiceStatus @default(DRAFT)
+  status          InvoiceStatus     @default(DRAFT)
   currency        String
-  issueDate       DateTime?     @db.Date
-  dueDate         DateTime?     @db.Date
-  subtotalCents   Int           @default(0)
-  taxRateBps      Int           @default(0)
-  taxCents        Int           @default(0)
-  totalCents      Int           @default(0)
-  amountPaidCents Int           @default(0)
+  issueDate       DateTime?         @db.Date
+  dueDate         DateTime?         @db.Date
+  subtotalCents   Int               @default(0)
+  taxRateBps      Int               @default(0)
+  taxCents        Int               @default(0)
+  totalCents      Int               @default(0)
+  amountPaidCents Int               @default(0)
   notes           String?
   sentAt          DateTime?
   paidAt          DateTime?
   voidedAt        DateTime?
   createdById     String
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
-  client          Client        @relation(fields: [clientId], references: [id])
-  engagement      Engagement?   @relation(fields: [engagementId], references: [id], onDelete: SetNull)
-  createdBy       User          @relation(fields: [createdById], references: [id])
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  client          Client            @relation(fields: [clientId], references: [id])
+  engagement      Engagement?       @relation(fields: [engagementId], references: [id], onDelete: SetNull)
+  createdBy       User              @relation(fields: [createdById], references: [id])
   lines           InvoiceLineItem[]
   payments        Payment[]
 

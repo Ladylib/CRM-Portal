@@ -19,6 +19,8 @@ const EnvSchema = z.object({
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().default(1025),
   MAIL_FROM: z.string().default("CRM Portal <no-reply@crm.localhost>"),
+  // Firm's local timezone: decides what "today" is for overdue deadlines.
+  FIRM_TIMEZONE: z.string().default("Europe/London"),
   LOG_LEVEL: z.enum(["silent", "fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 });
 

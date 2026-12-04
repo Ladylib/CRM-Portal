@@ -16,13 +16,17 @@ export async function upsertJurisdiction(db: PrismaClient, j: JurisdictionSeed) 
     personalTaxYearEndMonth: j.personalTaxYearEnd.month,
     personalTaxYearEndDay: j.personalTaxYearEnd.day,
   };
-  const jurisdiction = await db.jurisdiction.upsert({ where: { code: j.code }, create: { code: j.code, ...base }, update: base });
+  const jurisdiction = await db.jurisdiction.upsert({
+    where: { code: j.code },
+    create: { code: j.code, ...base },
+    update: base,
+  });
 
   for (const f of j.formTypes) {
     const formType = await db.taxFormType.upsert({
       where: { jurisdictionId_code: { jurisdictionId: jurisdiction.id, code: f.code } },
-      create: { jurisdictionId: jurisdiction.id, code: f.code, name: f.name, description: f.description, entityTypes: f.entityTypes },
-      update: { name: f.name, description: f.description, entityTypes: f.entityTypes },
+      create: { jurisdictionId: jurisdiction.id, code: f.code, ...formData(f) },
+      update: formData(f),
     });
     // Upsert rules by (formType, name); rules removed from the data file are deleted
     // (existing deadlines keep their dates, their ruleId becomes null).
@@ -47,4 +51,13 @@ export async function upsertJurisdiction(db: PrismaClient, j: JurisdictionSeed) 
     });
   }
   return jurisdiction;
+}
+
+function formData(f: JurisdictionSeed["formTypes"][number]) {
+  return {
+    name: f.name,
+    description: f.description,
+    entityTypes: f.entityTypes,
+    periodBasis: f.periodBasis ?? "TAX_YEAR",
+  };
 }

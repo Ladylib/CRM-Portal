@@ -23,17 +23,40 @@ export const gb: JurisdictionSeed = {
       entityTypes: ["INDIVIDUAL"],
       deadlines: [
         { name: "Online return due", kind: "FILING", anchor: "FIXED_DATE", fixedMonth: 1, fixedDay: 31, yearOffset: 1 },
-        { name: "Balancing payment due", kind: "PAYMENT", anchor: "FIXED_DATE", fixedMonth: 1, fixedDay: 31, yearOffset: 1 },
+        {
+          name: "Balancing payment due",
+          kind: "PAYMENT",
+          anchor: "FIXED_DATE",
+          fixedMonth: 1,
+          fixedDay: 31,
+          yearOffset: 1,
+        },
         // Payments on account for the tax year fall in the calendar year the tax year ends.
-        { name: "First payment on account", kind: "PAYMENT", anchor: "FIXED_DATE", fixedMonth: 1, fixedDay: 31, yearOffset: 0 },
-        { name: "Second payment on account", kind: "PAYMENT", anchor: "FIXED_DATE", fixedMonth: 7, fixedDay: 31, yearOffset: 0 },
+        {
+          name: "First payment on account",
+          kind: "PAYMENT",
+          anchor: "FIXED_DATE",
+          fixedMonth: 1,
+          fixedDay: 31,
+          yearOffset: 0,
+        },
+        {
+          name: "Second payment on account",
+          kind: "PAYMENT",
+          anchor: "FIXED_DATE",
+          fixedMonth: 7,
+          fixedDay: 31,
+          yearOffset: 0,
+        },
       ],
     },
     {
       code: "SA800",
       name: "Partnership tax return",
       entityTypes: ["PARTNERSHIP"],
-      deadlines: [{ name: "Online return due", kind: "FILING", anchor: "FIXED_DATE", fixedMonth: 1, fixedDay: 31, yearOffset: 1 }],
+      deadlines: [
+        { name: "Online return due", kind: "FILING", anchor: "FIXED_DATE", fixedMonth: 1, fixedDay: 31, yearOffset: 1 },
+      ],
     },
     {
       code: "SA900",
@@ -41,13 +64,21 @@ export const gb: JurisdictionSeed = {
       entityTypes: ["TRUST"],
       deadlines: [
         { name: "Online return due", kind: "FILING", anchor: "FIXED_DATE", fixedMonth: 1, fixedDay: 31, yearOffset: 1 },
-        { name: "Balancing payment due", kind: "PAYMENT", anchor: "FIXED_DATE", fixedMonth: 1, fixedDay: 31, yearOffset: 1 },
+        {
+          name: "Balancing payment due",
+          kind: "PAYMENT",
+          anchor: "FIXED_DATE",
+          fixedMonth: 1,
+          fixedDay: 31,
+          yearOffset: 1,
+        },
       ],
     },
     {
       code: "CT600",
       name: "Company Tax Return",
       entityTypes: ["COMPANY"],
+      periodBasis: "ACCOUNTING_PERIOD",
       deadlines: [
         { name: "Corporation Tax payment due", kind: "PAYMENT", anchor: "PERIOD_END", offsetMonths: 9, offsetDays: 1 },
         { name: "CT600 return due", kind: "FILING", anchor: "PERIOD_END", offsetMonths: 12 },
