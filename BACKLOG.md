@@ -26,3 +26,13 @@ Deferred items. Move into a phase only after review.
 - WebAuthn / passkeys; optional MFA for client users
 - Data retention and deletion policies, GDPR export
 - Client-facing document deletion / versioning
+
+## Deferred from Phase 2 (client management)
+- Typeahead client picker for relationships (currently a `<select>` capped at 500 active clients)
+- Tag management page (rename / merge / delete tags, colours); tags are created inline today
+- Note edit history (edits overwrite; the audit log records that an edit happened, not the text)
+- Saved searches / CSV export of the client list
+- Fuzzy (trigram similarity) ranking for search — GIN trigram indexes exist, search uses `ILIKE` today
+- Route Auth.js `logger` through pino and drop expected `CredentialsSignin` noise
+- pg 8.23 "client.query() while executing" deprecation comes from Prisma's adapter-pg inside
+  interactive transactions; recheck on the next Prisma 7.x patch before pg 9

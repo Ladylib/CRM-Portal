@@ -73,6 +73,14 @@ Request flow: **UI → server action / route handler → service → Prisma**.
 3. Call `service.fn(ctx, input)`. **Services enforce authorisation themselves** via `policy.ts`
    and scoped query helpers; UI checks are cosmetic only.
 4. Denied access to a resource → throw `NotFoundError` (404), not 403, to avoid ID enumeration.
+   Pages wrap loads in `orNotFound(...)` (`src/server/not-found.ts`).
+5. Forms: `useActionState` + `ActionState`; on error return `withValues(state, formData, omit)` so React 19's
+   post-action reset doesn't wipe input (never echo secrets/tax IDs back).
+
+UI: a link styled as a button is `<Link className={buttonVariants(...)}>`, not `<Button render={<Link/>}>`
+(Base UI buttons must render a native `<button>`).
+E2E staff sign-in: use `signInPartner`/`freshTotp` from `tests/e2e/helpers.ts` (TOTP replay protection
+rejects a second login in the same 30s step).
 
 ## Security conventions (non-negotiable)
 - Every service function takes `ctx: AuthContext` first. No Prisma calls from components or actions.
@@ -86,6 +94,7 @@ Request flow: **UI → server action / route handler → service → Prisma**.
   Action names: `domain.verb[.qualifier]`, e.g. `auth.login.failure`, `document.download`.
 - Staff cannot access anything until MFA is enrolled.
 - IDs are cuids; never expose sequential IDs (invoice numbers are display-only).
+- Search params may carry names/emails (`?q=`); tax IDs are looked up only by POST (`findByTaxIdAction`).
 
 ## Domain conventions
 - Jurisdiction rules are data (`Jurisdiction`, `TaxFormType`, `DeadlineRule`, `JurisdictionHoliday`).
