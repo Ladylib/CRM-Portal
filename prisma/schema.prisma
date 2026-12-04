@@ -197,7 +197,7 @@ model DeadlineRule {
   formType              TaxFormType       @relation(fields: [formTypeId], references: [id], onDelete: Cascade)
   deadlines             Deadline[]
 
-  @@index([formTypeId])
+  @@unique([formTypeId, name])
 }
 
 model JurisdictionHoliday {

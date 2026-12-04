@@ -578,7 +578,7 @@ CREATE UNIQUE INDEX "Jurisdiction_code_key" ON "Jurisdiction"("code");
 CREATE UNIQUE INDEX "TaxFormType_jurisdictionId_code_key" ON "TaxFormType"("jurisdictionId", "code");
 
 -- CreateIndex
-CREATE INDEX "DeadlineRule_formTypeId_idx" ON "DeadlineRule"("formTypeId");
+CREATE UNIQUE INDEX "DeadlineRule_formTypeId_name_key" ON "DeadlineRule"("formTypeId", "name");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "JurisdictionHoliday_jurisdictionId_date_key" ON "JurisdictionHoliday"("jurisdictionId", "date");
