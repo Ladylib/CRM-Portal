@@ -1,0 +1,306 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AddDeadlineForm, ExtensionForm } from "@/features/deadlines/components/deadline-forms";
+import { DueDate } from "@/features/deadlines/components/due-date";
+import { DEADLINE_KIND_LABEL, DEADLINE_STATUS_LABEL, EXTENSION_STATUS_LABEL } from "@/features/deadlines/schemas";
+import { setDeadlineStatusAction } from "@/features/deadlines/server/actions";
+import { StatusActions } from "@/features/engagements/components/status-actions";
+import { StatusBadge } from "@/features/engagements/components/status-badge";
+import { getEngagement } from "@/features/engagements/server/service";
+import { ENGAGEMENT_STATUSES, STATUS_LABEL, statusIndex } from "@/features/engagements/workflow";
+import { formatDate } from "@/lib/dates";
+import { cn } from "@/lib/utils";
+import { can, requireStaffPage } from "@/server/authz/context";
+import { orNotFound } from "@/server/not-found";
+import { firmToday } from "@/server/today";
+
+export const metadata: Metadata = { title: "Job" };
+
+const timeFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+function Section({
+  title,
+  id,
+  children,
+  action,
+}: {
+  title: string;
+  id: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <Card aria-labelledby={id} role="region">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <h2 id={id} className="contents">
+          <CardTitle>{title}</CardTitle>
+        </h2>
+        {action}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5">
+      <dt className="text-muted-foreground text-sm">{label}</dt>
+      <dd>{children || "—"}</dd>
+    </div>
+  );
+}
+
+export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
+  const { id } = await params;
+  const ctx = await requireStaffPage();
+  const e = await orNotFound(getEngagement(ctx, id));
+  const today = firmToday();
+  const canWrite = can(ctx, "engagement:write");
+  const current = statusIndex(e.status);
+  const closed = e.status === "CLOSED";
+
+  return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="grid gap-2">
+          <Link href="/jobs" className="text-sm underline-offset-4 hover:underline">
+            ← Jobs
+          </Link>
+          <h1 className="text-2xl font-semibold">{e.name}</h1>
+          <p>
+            <Link href={`/clients/${e.client.id}`} className="font-medium underline underline-offset-4">
+              {e.client.displayName}
+            </Link>{" "}
+            <span className="text-muted-foreground">· {e.formType.name}</span>
+          </p>
+          <StatusBadge status={e.status} />
+        </div>
+        {canWrite && (
+          <Link href={`/jobs/${e.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+            Edit
+          </Link>
+        )}
+      </div>
+
+      <nav aria-label="Job progress">
+        <ol className="flex flex-wrap gap-1 text-sm">
+          {ENGAGEMENT_STATUSES.map((s, i) => (
+            <li
+              key={s}
+              aria-current={i === current ? "step" : undefined}
+              className={cn(
+                "rounded-full border px-3 py-1",
+                i < current && "bg-muted text-muted-foreground border-transparent",
+                i === current && "border-primary bg-primary text-primary-foreground font-medium",
+              )}
+            >
+              {i < current && <span className="sr-only">Done: </span>}
+              {STATUS_LABEL[s]}
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid content-start gap-6 lg:col-span-2">
+          <Section title="Deadlines" id="deadlines-heading">
+            <div className="grid gap-4">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Deadline</TableHead>
+                    <TableHead>Due</TableHead>
+                    <TableHead>Status</TableHead>
+                    {canWrite && <TableHead className="sr-only sm:not-sr-only">Actions</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {e.deadlines.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-muted-foreground">
+                        No deadlines for this job.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {e.deadlines.map((d) => {
+                    const ext = d.extensions.findLast((x) => x.status !== "REJECTED") ?? d.extensions.at(-1) ?? null;
+                    const extended = d.dueDate.getTime() !== d.originalDueDate.getTime();
+                    return (
+                      <TableRow key={d.id} className="align-top">
+                        <TableCell>
+                          <span className="grid">
+                            <span className="font-medium">{d.name}</span>
+                            <span className="text-muted-foreground text-xs">
+                              {DEADLINE_KIND_LABEL[d.kind]}
+                              {d.isManual ? " · added manually" : ""}
+                            </span>
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <span className="grid">
+                            <DueDate date={d.dueDate} today={today} done={d.status !== "OPEN"} />
+                            {extended && (
+                              <span className="text-muted-foreground text-xs">
+                                Extended from {formatDate(d.originalDueDate)}
+                              </span>
+                            )}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <span className="grid justify-items-start gap-1">
+                            <Badge variant={d.overdue ? "destructive" : d.status === "OPEN" ? "outline" : "secondary"}>
+                              {d.overdue ? "Overdue" : DEADLINE_STATUS_LABEL[d.status]}
+                            </Badge>
+                            {ext && (
+                              <span className="text-muted-foreground text-xs">
+                                Extension: {EXTENSION_STATUS_LABEL[ext.status]}
+                              </span>
+                            )}
+                          </span>
+                        </TableCell>
+                        {canWrite && (
+                          <TableCell>
+                            <div className="grid justify-items-start gap-2">
+                              <form action={setDeadlineStatusAction.bind(null, e.id)} className="flex flex-wrap gap-1">
+                                <input type="hidden" name="deadlineId" value={d.id} />
+                                {d.status === "OPEN" ? (
+                                  <>
+                                    <Button
+                                      type="submit"
+                                      name="status"
+                                      value="COMPLETED"
+                                      size="sm"
+                                      variant="outline"
+                                      aria-label={`Mark ${d.name} complete`}
+                                    >
+                                      Complete
+                                    </Button>
+                                    <Button
+                                      type="submit"
+                                      name="status"
+                                      value="WAIVED"
+                                      size="sm"
+                                      variant="ghost"
+                                      aria-label={`Waive ${d.name}`}
+                                    >
+                                      Waive
+                                    </Button>
+                                  </>
+                                ) : (
+                                  <Button
+                                    type="submit"
+                                    name="status"
+                                    value="OPEN"
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={`Reopen ${d.name}`}
+                                  >
+                                    Reopen
+                                  </Button>
+                                )}
+                              </form>
+                              {d.status === "OPEN" && (
+                                <details className="w-full min-w-64">
+                                  <summary className="cursor-pointer text-sm underline-offset-4 hover:underline">
+                                    {ext ? "Extension" : "Add extension"}
+                                    <span className="sr-only"> for {d.name}</span>
+                                  </summary>
+                                  <div className="mt-2">
+                                    <ExtensionForm
+                                      engagementId={e.id}
+                                      deadlineId={d.id}
+                                      deadlineName={d.name}
+                                      extension={ext}
+                                      suggestedDate={d.suggestedExtensionDate}
+                                    />
+                                  </div>
+                                </details>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+              {canWrite && !closed && (
+                <details className="rounded-lg border p-3">
+                  <summary className="cursor-pointer text-sm font-medium">Add a deadline</summary>
+                  <div className="mt-3">
+                    <AddDeadlineForm engagementId={e.id} />
+                  </div>
+                </details>
+              )}
+            </div>
+          </Section>
+
+          <Section title="History" id="history-heading">
+            <ol className="grid gap-3">
+              {e.statusChanges.map((c) => (
+                <li key={c.id} className="grid gap-0.5 border-l-2 pl-3">
+                  <span className="text-sm">
+                    {c.fromStatus ? `${STATUS_LABEL[c.fromStatus]} → ` : "Created as "}
+                    <span className="font-medium">{STATUS_LABEL[c.toStatus]}</span> by {c.changedBy.name}
+                  </span>
+                  {c.comment && <span className="text-muted-foreground text-sm">“{c.comment}”</span>}
+                  <time dateTime={c.changedAt.toISOString()} className="text-muted-foreground text-xs">
+                    {timeFmt.format(c.changedAt)}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          </Section>
+        </div>
+
+        <div className="grid content-start gap-6">
+          {canWrite && (
+            <Section title="Status" id="status-heading">
+              <StatusActions
+                engagementId={e.id}
+                status={e.status}
+                preparedById={e.preparedById}
+                reviewedById={e.reviewedById}
+                userId={ctx.userId}
+                canSignoff={can(ctx, "engagement:signoff")}
+              />
+            </Section>
+          )}
+
+          <Section title="Details" id="details-heading">
+            <dl className="grid gap-4">
+              <Detail label="Period">
+                {formatDate(e.periodStart)} – {formatDate(e.periodEnd)}
+              </Detail>
+              <Detail label="Preparer">{e.preparer?.name}</Detail>
+              <Detail label="Reviewer">{e.reviewer?.name}</Detail>
+              <Detail label="Partner">{e.partner?.name}</Detail>
+              <Detail label="Prepared">
+                {e.preparedBy && e.preparedAt
+                  ? `Signed off by ${e.preparedBy.name}, ${timeFmt.format(e.preparedAt)}`
+                  : null}
+              </Detail>
+              <Detail label="Reviewed">
+                {e.reviewedBy && e.reviewedAt
+                  ? `Approved by ${e.reviewedBy.name}, ${timeFmt.format(e.reviewedAt)}`
+                  : null}
+              </Detail>
+              {e.filedAt && (
+                <Detail label="Filed">
+                  {timeFmt.format(e.filedAt)}
+                  {e.filingReference ? ` · Ref ${e.filingReference}` : ""}
+                </Detail>
+              )}
+            </dl>
+          </Section>
+        </div>
+      </div>
+    </div>
+  );
+}

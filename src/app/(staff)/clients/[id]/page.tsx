@@ -5,6 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { listClientActivity } from "@/features/activity/server/service";
+import { DueDate } from "@/features/deadlines/components/due-date";
+import { StatusBadge } from "@/features/engagements/components/status-badge";
+import { listClientEngagements } from "@/features/engagements/server/service";
 import { TaxIdReveal } from "@/features/clients/components/tax-id-reveal";
 import { CLIENT_STATUS_LABEL, CLIENT_TYPE_LABEL } from "@/features/clients/schemas";
 import { setArchivedAction } from "@/features/clients/server/actions";
@@ -18,6 +21,7 @@ import { listRelationshipCandidates, listRelationships } from "@/features/relati
 import { TagEditor } from "@/features/tags/components/tag-editor";
 import { can, requireStaffPage } from "@/server/authz/context";
 import { orNotFound } from "@/server/not-found";
+import { firmToday } from "@/server/today";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -25,7 +29,17 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const dateFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const timeFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
-function Section({ title, id, children, action }: { title: string; id: string; children: ReactNode; action?: ReactNode }) {
+function Section({
+  title,
+  id,
+  children,
+  action,
+}: {
+  title: string;
+  id: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <Card aria-labelledby={id} role="region">
       <CardHeader className="flex flex-row items-center justify-between">
@@ -42,7 +56,7 @@ function Section({ title, id, children, action }: { title: string; id: string; c
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-0.5">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dt className="text-muted-foreground text-sm">{label}</dt>
       <dd>{children || "—"}</dd>
     </div>
   );
@@ -54,19 +68,28 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
   const client = await orNotFound(getClientProfile(ctx, id));
   const canWrite = can(ctx, "client:write");
 
-  const [relationships, activity, notes, candidates, options] = await Promise.all([
+  const [relationships, activity, notes, candidates, options, jobs] = await Promise.all([
     listRelationships(ctx, client.id),
     listClientActivity(ctx, client.id, 30),
     canWrite ? listNotes(ctx, client.id) : Promise.resolve(null),
     canWrite ? listRelationshipCandidates(ctx, client.id) : Promise.resolve([]),
     getClientFormOptions(ctx),
+    listClientEngagements(ctx, client.id),
   ]);
+  const today = firmToday();
 
   const fye =
     client.fiscalYearEndMonth && client.fiscalYearEndDay
       ? `${client.fiscalYearEndDay} ${MONTHS[client.fiscalYearEndMonth - 1]}`
       : "Jurisdiction tax year";
-  const address = [client.addressLine1, client.addressLine2, client.city, client.region, client.postalCode, client.country]
+  const address = [
+    client.addressLine1,
+    client.addressLine2,
+    client.city,
+    client.region,
+    client.postalCode,
+    client.country,
+  ]
     .filter(Boolean)
     .join(", ");
   const archived = client.status === "ARCHIVED";
@@ -121,7 +144,11 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
               )}
               <Detail label={client.jurisdiction.taxIdLabel}>
                 {client.hasTaxId && client.taxIdLast4 ? (
-                  <TaxIdReveal clientId={client.id} last4={client.taxIdLast4} canReveal={can(ctx, "client:readSensitive")} />
+                  <TaxIdReveal
+                    clientId={client.id}
+                    last4={client.taxIdLast4}
+                    canReveal={can(ctx, "client:readSensitive")}
+                  />
                 ) : null}
               </Detail>
               <Detail label="Jurisdiction">{client.jurisdiction.name}</Detail>
@@ -135,10 +162,43 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
             </dl>
           </Section>
 
+          <Section
+            title="Jobs"
+            id="jobs-heading"
+            action={
+              can(ctx, "engagement:write") && !archived ? (
+                <Link
+                  href={`/jobs/new?clientId=${client.id}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  New job
+                </Link>
+              ) : undefined
+            }
+          >
+            {jobs.length === 0 ? (
+              <p className="text-muted-foreground text-sm">No jobs yet.</p>
+            ) : (
+              <ul className="grid gap-3">
+                {jobs.map((j) => (
+                  <li key={j.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <Link href={`/jobs/${j.id}`} className="font-medium underline underline-offset-4">
+                      {j.name}
+                    </Link>
+                    <span className="flex flex-wrap items-center gap-3 text-sm">
+                      {j.nextDeadline && <DueDate date={j.nextDeadline.dueDate} today={today} />}
+                      <StatusBadge status={j.status} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
           <Section title="Relationships" id="relationships-heading">
             <div className="grid gap-4">
               {relationships.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No relationships recorded.</p>
+                <p className="text-muted-foreground text-sm">No relationships recorded.</p>
               ) : (
                 <ul className="grid gap-2">
                   {relationships.map((r) => (
@@ -148,13 +208,18 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
                         <Link href={`/clients/${r.other.id}`} className="font-medium underline underline-offset-4">
                           {r.other.displayName}
                         </Link>
-                        {r.notes && <span className="text-sm text-muted-foreground"> — {r.notes}</span>}
+                        {r.notes && <span className="text-muted-foreground text-sm"> — {r.notes}</span>}
                       </span>
                       {canWrite && (
                         <form action={removeRelationshipAction}>
                           <input type="hidden" name="relationshipId" value={r.id} />
                           <input type="hidden" name="clientId" value={client.id} />
-                          <Button type="submit" size="sm" variant="ghost" aria-label={`Remove relationship with ${r.other.displayName}`}>
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Remove relationship with ${r.other.displayName}`}
+                          >
                             Remove
                           </Button>
                         </form>
@@ -179,7 +244,7 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
               <div className="grid gap-4">
                 <NoteForm clientId={client.id} />
                 {notes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No notes yet.</p>
+                  <p className="text-muted-foreground text-sm">No notes yet.</p>
                 ) : (
                   notes.map((n) => <NoteItem key={n.id} note={n} clientId={client.id} />)
                 )}
@@ -195,13 +260,13 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
 
           <Section title="Activity" id="activity-heading">
             {activity.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No activity yet.</p>
+              <p className="text-muted-foreground text-sm">No activity yet.</p>
             ) : (
               <ol className="grid gap-3">
                 {activity.map((a) => (
                   <li key={a.id} className="grid gap-0.5 border-l-2 pl-3">
                     <span className="text-sm">{a.summary}</span>
-                    <time dateTime={a.occurredAt.toISOString()} className="text-xs text-muted-foreground">
+                    <time dateTime={a.occurredAt.toISOString()} className="text-muted-foreground text-xs">
                       {timeFmt.format(a.occurredAt)}
                     </time>
                   </li>
