@@ -6,7 +6,27 @@ import { logger } from "./logger";
 export type ActionState<T = undefined> =
   | { status: "idle" }
   | { status: "success"; data: T; message?: string }
-  | { status: "error"; message: string; fieldErrors?: Record<string, string[]> };
+  | {
+      status: "error";
+      message: string;
+      fieldErrors?: Record<string, string[]>;
+      /** Submitted values to redisplay (React resets forms after an action). Never sensitive fields. */
+      values?: Record<string, string>;
+    };
+
+/** Plain-text form values for redisplay, minus anything sensitive. */
+export function formValues(formData: FormData, omit: readonly string[] = []): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of formData) {
+    if (typeof v === "string" && !omit.includes(k) && !k.startsWith("$ACTION")) out[k] = v;
+  }
+  return out;
+}
+
+/** Attach redisplay values to an error state. */
+export function withValues<T>(state: ActionState<T>, formData: FormData, omit: readonly string[] = []): ActionState<T> {
+  return state.status === "error" ? { ...state, values: formValues(formData, omit) } : state;
+}
 
 export const idle = { status: "idle" } as const;
 
