@@ -9,6 +9,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
     { href: "/clients", label: "Clients", show: can(ctx, "client:read") },
     { href: "/jobs", label: "Jobs", show: can(ctx, "engagement:read") },
     { href: "/deadlines", label: "Deadlines", show: can(ctx, "engagement:read") },
+    { href: "/messages", label: "Messages", show: can(ctx, "client:readSensitive") },
     { href: "/settings/users", label: "Users", show: can(ctx, "users:manage") },
   ].filter((i) => i.show);
 

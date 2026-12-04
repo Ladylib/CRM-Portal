@@ -1,31 +1,114 @@
 import type { Metadata } from "next";
-import { listMyClients } from "@/features/portal/server/service";
+import Link from "next/link";
+import { Section } from "@/components/section";
+import { Badge } from "@/components/ui/badge";
+import { ItemStatus } from "@/features/documents/components/request-list";
+import { listOutstandingItems } from "@/features/documents/server/requests";
+import { listMyClients, listMyJobs } from "@/features/portal/server/service";
+import { CLIENT_STEPS, clientStepIndex } from "@/features/portal/schemas";
+import { listMyPendingSignatures } from "@/features/signatures/server/service";
+import { formatDate } from "@/lib/dates";
 import { requireClientPage } from "@/server/authz/context";
 
 export const metadata: Metadata = { title: "Home" };
 
 export default async function PortalHome() {
   const ctx = await requireClientPage();
-  const clients = await listMyClients(ctx);
+  const [clients, jobs, items, signatures] = await Promise.all([
+    listMyClients(ctx),
+    listMyJobs(ctx),
+    listOutstandingItems(ctx),
+    listMyPendingSignatures(ctx),
+  ]);
+  const todo = items.length + signatures.length;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-6">
       <h1 className="text-2xl font-semibold">Welcome, {ctx.name}</h1>
-      <section aria-labelledby="accounts-heading" className="grid gap-2">
-        <h2 id="accounts-heading" className="text-lg font-medium">
-          Your accounts
-        </h2>
-        {clients.length === 0 ? (
-          <p className="text-muted-foreground">No accounts are linked to your login yet.</p>
-        ) : (
-          <ul className="list-disc pl-5">
-            {clients.map((c) => (
-              <li key={c.id}>{c.displayName}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <p className="text-sm text-muted-foreground">Documents, messages and invoices arrive in later phases.</p>
+
+      {clients.length === 0 ? (
+        <p className="text-muted-foreground">No accounts are linked to your login yet.</p>
+      ) : (
+        <>
+          <Section title={todo ? `To do (${todo})` : "To do"} id="todo-heading">
+            {todo === 0 ? (
+              <p className="text-muted-foreground text-sm">You&apos;re all caught up.</p>
+            ) : (
+              <ul className="grid gap-2">
+                {signatures.map((s) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span>
+                      Sign <span className="font-medium">{s.document.originalName}</span>
+                      <span className="text-muted-foreground"> · {s.engagement.name}</span>
+                    </span>
+                    <Link
+                      href={`/portal/jobs/${s.engagement.id}/sign/${s.id}`}
+                      className="font-medium underline underline-offset-4"
+                    >
+                      Review and sign<span className="sr-only">: {s.document.originalName}</span>
+                    </Link>
+                  </li>
+                ))}
+                {items.map((i) => (
+                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span>
+                      Upload <span className="font-medium">{i.label}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {i.request.engagement.client.displayName}, {i.request.engagement.name}
+                        {i.request.dueDate ? ` · by ${formatDate(i.request.dueDate)}` : ""}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {i.status === "REJECTED" && <ItemStatus status={i.status} />}
+                      <Link
+                        href={`/portal/jobs/${i.request.engagement.id}#requests-heading`}
+                        className="font-medium underline underline-offset-4"
+                      >
+                        Upload<span className="sr-only"> {i.label}</span>
+                      </Link>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section title="Your returns" id="jobs-heading">
+            {jobs.length === 0 ? (
+              <p className="text-muted-foreground text-sm">No returns in progress yet.</p>
+            ) : (
+              <ul className="grid gap-2">
+                {jobs.map((j) => {
+                  const step = CLIENT_STEPS[clientStepIndex(j.status)]!;
+                  return (
+                    <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                      <span className="grid">
+                        <Link href={`/portal/jobs/${j.id}`} className="font-medium underline underline-offset-4">
+                          {j.name}
+                        </Link>
+                        <span className="text-muted-foreground text-sm">
+                          {clients.find((c) => c.id === j.clientId)?.displayName} · {j.formType.name}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {j.outstandingItems > 0 && (
+                          <Badge variant="outline">
+                            {j.outstandingItems} document{j.outstandingItems === 1 ? "" : "s"} needed
+                          </Badge>
+                        )}
+                        <Badge variant={j.status === "FILED" || j.status === "CLOSED" ? "secondary" : "default"}>
+                          {step.label}
+                        </Badge>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
+        </>
+      )}
     </div>
   );
 }

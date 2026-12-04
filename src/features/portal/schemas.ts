@@ -13,7 +13,7 @@ export type PortalInviteInput = z.output<typeof PortalInviteSchema>;
 
 /** What clients see of the job pipeline: plain words, and the internal review steps merged. */
 export const CLIENT_STEPS = [
-  { label: "Documents", statuses: ["AWAITING_DOCUMENTS"] },
+  { label: "Collecting documents", statuses: ["AWAITING_DOCUMENTS"] },
   { label: "Preparing your return", statuses: ["IN_PREPARATION", "IN_REVIEW"] },
   { label: "Ready to sign", statuses: ["READY_TO_SIGN"] },
   { label: "Filed", statuses: ["FILED", "CLOSED"] },

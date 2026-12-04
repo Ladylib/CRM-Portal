@@ -1,14 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Section } from "@/components/section";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AddDeadlineForm, ExtensionForm } from "@/features/deadlines/components/deadline-forms";
 import { DueDate } from "@/features/deadlines/components/due-date";
 import { DEADLINE_KIND_LABEL, DEADLINE_STATUS_LABEL, EXTENSION_STATUS_LABEL } from "@/features/deadlines/schemas";
 import { setDeadlineStatusAction } from "@/features/deadlines/server/actions";
+import { DocumentList } from "@/features/documents/components/document-list";
+import { RequestBuilder } from "@/features/documents/components/request-builder";
+import { RequestCard } from "@/features/documents/components/request-list";
+import { UploadForm } from "@/features/documents/components/upload-form";
+import { listJobRequests } from "@/features/documents/server/requests";
+import { listDocumentCategories, listJobDocuments } from "@/features/documents/server/service";
+import { NewThreadForm } from "@/features/messages/components/message-forms";
+import { ThreadList } from "@/features/messages/components/thread-views";
+import { listJobThreads } from "@/features/messages/server/service";
+import { RequestSignatureForm } from "@/features/signatures/components/signature-forms";
+import { SignatureList } from "@/features/signatures/components/signature-list";
+import { listJobSignatures, listSigners } from "@/features/signatures/server/service";
 import { StatusActions } from "@/features/engagements/components/status-actions";
 import { StatusBadge } from "@/features/engagements/components/status-badge";
 import { getEngagement } from "@/features/engagements/server/service";
@@ -22,30 +34,6 @@ import { firmToday } from "@/server/today";
 export const metadata: Metadata = { title: "Job" };
 
 const timeFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
-
-function Section({
-  title,
-  id,
-  children,
-  action,
-}: {
-  title: string;
-  id: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <Card aria-labelledby={id} role="region">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <h2 id={id} className="contents">
-          <CardTitle>{title}</CardTitle>
-        </h2>
-        {action}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  );
-}
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -64,6 +52,24 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const canWrite = can(ctx, "engagement:write");
   const current = statusIndex(e.status);
   const closed = e.status === "CLOSED";
+  // Documents, requests, messages and signatures need sensitive-data access (not admins).
+  const portal = can(ctx, "client:readSensitive")
+    ? await Promise.all([
+        listJobRequests(ctx, e.id),
+        listJobDocuments(ctx, e.id),
+        listJobThreads(ctx, e.id),
+        listJobSignatures(ctx, e.id),
+        canWrite ? listSigners(ctx, e.id) : Promise.resolve([]),
+        listDocumentCategories(),
+      ]).then(([requests, documents, threads, signatures, signers, categories]) => ({
+        requests,
+        documents,
+        threads,
+        signatures,
+        signers,
+        categories,
+      }))
+    : null;
 
   return (
     <div className="grid gap-6">
@@ -241,6 +247,51 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
             </div>
           </Section>
 
+          {portal && (
+            <>
+              <Section title="Document requests" id="requests-heading">
+                <div className="grid gap-4">
+                  {portal.requests.length === 0 && (
+                    <p className="text-muted-foreground text-sm">No documents have been requested yet.</p>
+                  )}
+                  {portal.requests.map((r) => (
+                    <RequestCard key={r.id} request={r} engagementId={e.id} mode="staff" canWrite={canWrite} />
+                  ))}
+                  {canWrite && !closed && (
+                    <details className="rounded-lg border p-3">
+                      <summary className="cursor-pointer text-sm font-medium">
+                        Request documents from the client
+                      </summary>
+                      <div className="mt-3">
+                        <RequestBuilder engagementId={e.id} categories={portal.categories} />
+                      </div>
+                    </details>
+                  )}
+                </div>
+              </Section>
+
+              <Section title="Documents" id="documents-heading">
+                <div className="grid gap-4">
+                  <DocumentList
+                    documents={portal.documents}
+                    staff={{ canWrite }}
+                    engagementId={e.id}
+                    showCategory
+                    empty="No documents on this job yet."
+                  />
+                  {canWrite && !closed && (
+                    <UploadForm
+                      label="Add a document"
+                      engagementId={e.id}
+                      categories={portal.categories}
+                      showVisibility
+                    />
+                  )}
+                </div>
+              </Section>
+            </>
+          )}
+
           <Section title="History" id="history-heading">
             <ol className="grid gap-3">
               {e.statusChanges.map((c) => (
@@ -270,6 +321,52 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
                 userId={ctx.userId}
                 canSignoff={can(ctx, "engagement:signoff")}
               />
+            </Section>
+          )}
+
+          {portal && (
+            <Section title="Messages" id="messages-heading">
+              <div className="grid gap-4">
+                <ThreadList
+                  threads={portal.threads}
+                  hrefFor={(t) => `/jobs/${e.id}/messages/${t}`}
+                  empty="No messages with the client yet."
+                />
+                {canWrite && (
+                  <details className="rounded-lg border p-3">
+                    <summary className="cursor-pointer text-sm font-medium">Message the client</summary>
+                    <div className="mt-3">
+                      <NewThreadForm engagementId={e.id} />
+                    </div>
+                  </details>
+                )}
+              </div>
+            </Section>
+          )}
+
+          {portal && (
+            <Section title="Signatures" id="signatures-heading">
+              <div className="grid gap-4">
+                <SignatureList
+                  signatures={portal.signatures}
+                  mode="staff"
+                  userId={ctx.userId}
+                  engagementId={e.id}
+                  canWrite={canWrite}
+                />
+                {canWrite && !closed && (
+                  <details className="rounded-lg border p-3">
+                    <summary className="cursor-pointer text-sm font-medium">Request a signature</summary>
+                    <div className="mt-3">
+                      <RequestSignatureForm
+                        engagementId={e.id}
+                        documents={portal.documents.filter((d) => d.scanStatus === "CLEAN")}
+                        signers={portal.signers}
+                      />
+                    </div>
+                  </details>
+                )}
+              </div>
             </Section>
           )}
 

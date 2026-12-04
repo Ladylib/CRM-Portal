@@ -38,6 +38,7 @@ async function resolveTarget(ctx: AuthContext, target: UploadTarget): Promise<Re
     });
     if (!item) throw new NotFoundError("Request");
     const job = await loadJob(ctx, item.request.engagementId); // scoped: NotFound for other clients
+    if (ctx.kind === "client" && job.status === "CLOSED") throw new ValidationError("This job is closed.");
     if (item.request.status !== "OPEN" || !(UPLOADABLE_ITEM as readonly string[]).includes(item.status)) {
       throw new ValidationError("This item isn't accepting uploads any more.");
     }
@@ -57,6 +58,7 @@ async function resolveTarget(ctx: AuthContext, target: UploadTarget): Promise<Re
 
   if (target.engagementId) {
     const job = await loadJob(ctx, target.engagementId);
+    if (ctx.kind === "client" && job.status === "CLOSED") throw new ValidationError("This job is closed.");
     return {
       clientId: job.clientId,
       engagementId: job.id,

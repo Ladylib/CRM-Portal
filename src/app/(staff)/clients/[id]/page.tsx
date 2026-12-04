@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Section } from "@/components/section";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { listClientActivity } from "@/features/activity/server/service";
 import { DueDate } from "@/features/deadlines/components/due-date";
+import { DocumentList } from "@/features/documents/components/document-list";
+import { UploadForm } from "@/features/documents/components/upload-form";
+import { groupDocuments, listClientDocuments, listDocumentCategories } from "@/features/documents/server/service";
+import { PortalAccess } from "@/features/portal/components/portal-access";
+import { listPortalAccess } from "@/features/portal/server/users";
 import { StatusBadge } from "@/features/engagements/components/status-badge";
 import { listClientEngagements } from "@/features/engagements/server/service";
 import { TaxIdReveal } from "@/features/clients/components/tax-id-reveal";
@@ -29,30 +34,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const dateFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const timeFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
-function Section({
-  title,
-  id,
-  children,
-  action,
-}: {
-  title: string;
-  id: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <Card aria-labelledby={id} role="region">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <h2 id={id} className="contents">
-          <CardTitle>{title}</CardTitle>
-        </h2>
-        {action}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  );
-}
-
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-0.5">
@@ -68,14 +49,20 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
   const client = await orNotFound(getClientProfile(ctx, id));
   const canWrite = can(ctx, "client:write");
 
-  const [relationships, activity, notes, candidates, options, jobs] = await Promise.all([
-    listRelationships(ctx, client.id),
-    listClientActivity(ctx, client.id, 30),
-    canWrite ? listNotes(ctx, client.id) : Promise.resolve(null),
-    canWrite ? listRelationshipCandidates(ctx, client.id) : Promise.resolve([]),
-    getClientFormOptions(ctx),
-    listClientEngagements(ctx, client.id),
-  ]);
+  const canSeeDocuments = can(ctx, "client:readSensitive");
+  const managesPortal = can(ctx, "client:write") || can(ctx, "users:manage");
+  const [relationships, activity, notes, candidates, options, jobs, documents, categories, portalPeople] =
+    await Promise.all([
+      listRelationships(ctx, client.id),
+      listClientActivity(ctx, client.id, 30),
+      canWrite ? listNotes(ctx, client.id) : Promise.resolve(null),
+      canWrite ? listRelationshipCandidates(ctx, client.id) : Promise.resolve([]),
+      getClientFormOptions(ctx),
+      listClientEngagements(ctx, client.id),
+      canSeeDocuments ? listClientDocuments(ctx, client.id) : Promise.resolve(null),
+      canSeeDocuments && canWrite ? listDocumentCategories() : Promise.resolve([]),
+      managesPortal ? listPortalAccess(ctx, client.id) : Promise.resolve(null),
+    ]);
   const today = firmToday();
 
   const fye =
@@ -239,6 +226,39 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
             </div>
           </Section>
 
+          {documents && (
+            <Section title="Documents" id="documents-heading">
+              <div className="grid gap-4">
+                {documents.length === 0 && <p className="text-muted-foreground text-sm">No documents yet.</p>}
+                {groupDocuments(documents).map((year) => (
+                  <section
+                    key={year.taxYear ?? "general"}
+                    aria-labelledby={`docs-${year.taxYear ?? "general"}`}
+                    className="grid gap-2"
+                  >
+                    <h3 id={`docs-${year.taxYear ?? "general"}`} className="font-medium">
+                      {year.taxYear ? `Tax year ending ${year.taxYear}` : "General"}
+                    </h3>
+                    {year.categories.map((cat) => (
+                      <div key={cat.name} className="grid gap-1">
+                        <h4 className="text-muted-foreground text-sm">{cat.name}</h4>
+                        <DocumentList documents={cat.documents} staff={{ canWrite }} />
+                      </div>
+                    ))}
+                  </section>
+                ))}
+                {canWrite && !archived && (
+                  <UploadForm
+                    label="Add a general document"
+                    clientId={client.id}
+                    categories={categories}
+                    showVisibility
+                  />
+                )}
+              </div>
+            </Section>
+          )}
+
           {notes && (
             <Section title="Notes" id="notes-heading">
               <div className="grid gap-4">
@@ -254,6 +274,12 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
         </div>
 
         <div className="grid content-start gap-6">
+          {portalPeople && (
+            <Section title="Portal access" id="portal-heading">
+              <PortalAccess clientId={client.id} people={portalPeople} canInvite={!archived} />
+            </Section>
+          )}
+
           <Section title="Tags" id="tags-heading">
             <TagEditor clientId={client.id} tags={client.tags} suggestions={options.tags} canEdit={canWrite} />
           </Section>

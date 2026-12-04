@@ -234,3 +234,31 @@ export async function listInbox(ctx: AuthContext, opts: { mine: boolean }) {
     unread: isUnread(t),
   }));
 }
+
+/** Portal: conversations across all the user's jobs, newest first. */
+export async function listMyThreads(ctx: AuthContext) {
+  if (ctx.kind !== "client") return [];
+  const threads = await db.messageThread.findMany({
+    where: { engagement: engagementScope(ctx) },
+    orderBy: { lastMessageAt: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      subject: true,
+      lastMessageAt: true,
+      engagementId: true,
+      engagement: { select: { name: true, client: { select: { displayName: true } } } },
+      readStates: { where: { userId: ctx.userId }, select: { lastReadAt: true } },
+      messages: { orderBy: { createdAt: "desc" }, take: 1, select: { author: { select: { name: true } } } },
+    },
+  });
+  return threads.map((t) => ({
+    id: t.id,
+    subject: t.subject,
+    lastMessageAt: t.lastMessageAt,
+    engagementId: t.engagementId,
+    job: t.engagement,
+    lastAuthor: t.messages[0]?.author.name ?? null,
+    unread: isUnread(t),
+  }));
+}
