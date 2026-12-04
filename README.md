@@ -18,8 +18,9 @@ pnpm db:setup         # migrations, storage bucket (encrypted), seed
 pnpm dev
 ```
 
-- Staff: http://localhost:3000/login — `partner@demo.test` (MFA pre-enrolled; add `E2E_TOTP_SECRET`
-  from `.env` to an authenticator app) or `preparer@demo.test` (set up MFA on first login).
+- Staff: http://localhost:3000/login — `partner@demo.test` or `reviewer@demo.test` (MFA pre-enrolled;
+  add `E2E_TOTP_SECRET` from `.env` to an authenticator app), or `preparer@demo.test` (set up MFA on
+  first login). Sign-off needs two different people, so use partner + reviewer to try the workflow.
 - Clients: http://localhost:3000/portal/login — `client.smith@demo.test`.
 - Password for all demo users: `SEED_PASSWORD` in `.env`.
 - Emails (invites, password resets): http://localhost:8025

@@ -1,16 +1,19 @@
 import type { PrismaClient } from "../../src/generated/prisma/client";
-import type { ClientType, Role } from "../../src/generated/prisma/enums";
+import type { ClientType, EngagementStatus, Role } from "../../src/generated/prisma/enums";
+import { defaultEngagementName, defaultPeriod, generateDeadlines } from "../../src/features/deadlines/engine";
+import { toIsoDate, todayIn } from "../../src/lib/dates";
 import { hashPassword } from "../../src/features/auth/server/password";
 import { blindIndex, encryptField } from "../../src/server/crypto";
 
 /**
  * Demo users and clients for local development. All passwords = SEED_PASSWORD (.env).
- * partner@demo.test has MFA pre-enrolled with E2E_TOTP_SECRET (for e2e tests / quick dev login);
+ * partner@demo.test and reviewer@demo.test have MFA pre-enrolled with E2E_TOTP_SECRET (for e2e tests / quick dev login);
  * other staff enrol MFA on first sign-in.
  */
 export const DEMO_USERS: Array<{ email: string; name: string; role: Role; mfa?: boolean }> = [
   { email: "partner@demo.test", name: "Pat Partner", role: "PARTNER", mfa: true },
   { email: "preparer@demo.test", name: "Priya Preparer", role: "PREPARER" },
+  { email: "reviewer@demo.test", name: "Rachel Reviewer", role: "PREPARER", mfa: true },
   { email: "admin@demo.test", name: "Alex Admin", role: "ADMIN" },
   { email: "client.smith@demo.test", name: "John Smith", role: "CLIENT" },
   { email: "client.jones@demo.test", name: "Morgan Jones", role: "CLIENT" },
@@ -30,11 +33,47 @@ type DemoClient = {
 };
 
 const DEMO_CLIENTS: DemoClient[] = [
-  { displayName: "John Smith", type: "INDIVIDUAL", taxId: "1234567890", firstName: "John", lastName: "Smith", email: "client.smith@demo.test", portalUsers: ["client.smith@demo.test"], tags: ["VIP"] },
-  { displayName: "Jane Smith", type: "INDIVIDUAL", taxId: "2345678901", firstName: "Jane", lastName: "Smith", portalUsers: [] },
-  { displayName: "Smith Trading Ltd", type: "COMPANY", taxId: "3456789012", legalName: "Smith Trading Limited", fiscalYearEnd: { month: 3, day: 31 }, portalUsers: ["client.smith@demo.test"] },
-  { displayName: "Jones Family Trust", type: "TRUST", taxId: "4567890123", legalName: "The Jones Family Trust", portalUsers: ["client.jones@demo.test"], tags: ["New client 2026"] },
-  { displayName: "Patel & Co LLP", type: "PARTNERSHIP", taxId: "5678901234", legalName: "Patel & Co LLP", portalUsers: [] },
+  {
+    displayName: "John Smith",
+    type: "INDIVIDUAL",
+    taxId: "1234567890",
+    firstName: "John",
+    lastName: "Smith",
+    email: "client.smith@demo.test",
+    portalUsers: ["client.smith@demo.test"],
+    tags: ["VIP"],
+  },
+  {
+    displayName: "Jane Smith",
+    type: "INDIVIDUAL",
+    taxId: "2345678901",
+    firstName: "Jane",
+    lastName: "Smith",
+    portalUsers: [],
+  },
+  {
+    displayName: "Smith Trading Ltd",
+    type: "COMPANY",
+    taxId: "3456789012",
+    legalName: "Smith Trading Limited",
+    fiscalYearEnd: { month: 3, day: 31 },
+    portalUsers: ["client.smith@demo.test"],
+  },
+  {
+    displayName: "Jones Family Trust",
+    type: "TRUST",
+    taxId: "4567890123",
+    legalName: "The Jones Family Trust",
+    portalUsers: ["client.jones@demo.test"],
+    tags: ["New client 2026"],
+  },
+  {
+    displayName: "Patel & Co LLP",
+    type: "PARTNERSHIP",
+    taxId: "5678901234",
+    legalName: "Patel & Co LLP",
+    portalUsers: [],
+  },
 ];
 
 const DOCUMENT_CATEGORIES = [
@@ -50,22 +89,39 @@ const DOCUMENT_CATEGORIES = [
   ["OTHER", "Other"],
 ] as const;
 
-export async function seedDemo(db: PrismaClient, opts: { password: string; totpSecret?: string; jurisdictionId: string }) {
+export async function seedDemo(
+  db: PrismaClient,
+  opts: { password: string; totpSecret?: string; jurisdictionId: string },
+) {
   const passwordHash = await hashPassword(opts.password);
   const users = new Map<string, string>();
 
   for (const u of DEMO_USERS) {
-    const mfa = u.mfa && opts.totpSecret ? { mfaSecretEnc: encryptField(opts.totpSecret), mfaEnabledAt: new Date() } : {};
+    const mfa =
+      u.mfa && opts.totpSecret ? { mfaSecretEnc: encryptField(opts.totpSecret), mfaEnabledAt: new Date() } : {};
     const user = await db.user.upsert({
       where: { email: u.email },
       create: { email: u.email, name: u.name, role: u.role, passwordHash, ...mfa },
-      update: { name: u.name, role: u.role, passwordHash, isActive: true, failedLogins: 0, lockedUntil: null, mfaLastUsedStep: null, ...mfa },
+      update: {
+        name: u.name,
+        role: u.role,
+        passwordHash,
+        isActive: true,
+        failedLogins: 0,
+        lockedUntil: null,
+        mfaLastUsedStep: null,
+        ...mfa,
+      },
     });
     users.set(u.email, user.id);
   }
 
   for (const [i, [code, name]] of DOCUMENT_CATEGORIES.entries()) {
-    await db.documentCategory.upsert({ where: { code }, create: { code, name, sortOrder: i }, update: { name, sortOrder: i } });
+    await db.documentCategory.upsert({
+      where: { code },
+      create: { code, name, sortOrder: i },
+      update: { name, sortOrder: i },
+    });
   }
 
   const partnerId = users.get("partner@demo.test")!;
@@ -125,5 +181,145 @@ export async function seedDemo(db: PrismaClient, opts: { password: string; totpS
   await rel("John Smith", "Jane Smith", "SPOUSE");
   await rel("John Smith", "Smith Trading Ltd", "DIRECTOR");
 
+  await seedEngagements(db, users, clientIds);
   return { users, clientIds };
+}
+
+type DemoJob = {
+  client: string;
+  form: string;
+  taxYear: number;
+  status: EngagementStatus;
+  preparer?: string;
+  reviewer?: string;
+  preparedBy?: string;
+  reviewedBy?: string;
+  /** Leave past-due deadlines open (to demo overdue work). Otherwise they're seeded as done. */
+  keepOverdue?: boolean;
+};
+
+const DEMO_JOBS: DemoJob[] = [
+  {
+    client: "John Smith",
+    form: "SA100",
+    taxYear: 2026,
+    status: "IN_PREPARATION",
+    preparer: "preparer@demo.test",
+    reviewer: "reviewer@demo.test",
+  },
+  {
+    client: "Jane Smith",
+    form: "SA100",
+    taxYear: 2025,
+    status: "IN_PREPARATION",
+    preparer: "preparer@demo.test",
+    reviewer: "partner@demo.test",
+    keepOverdue: true,
+  },
+  {
+    client: "Smith Trading Ltd",
+    form: "CT600",
+    taxYear: 2026,
+    status: "AWAITING_DOCUMENTS",
+    preparer: "reviewer@demo.test",
+    reviewer: "partner@demo.test",
+  },
+  {
+    client: "Jones Family Trust",
+    form: "SA900",
+    taxYear: 2026,
+    status: "IN_REVIEW",
+    preparer: "preparer@demo.test",
+    reviewer: "reviewer@demo.test",
+    preparedBy: "preparer@demo.test",
+  },
+  {
+    client: "Jones Family Trust",
+    form: "SA900",
+    taxYear: 2025,
+    status: "FILED",
+    preparer: "preparer@demo.test",
+    reviewer: "partner@demo.test",
+    preparedBy: "preparer@demo.test",
+    reviewedBy: "partner@demo.test",
+  },
+  {
+    client: "Patel & Co LLP",
+    form: "SA800",
+    taxYear: 2026,
+    status: "READY_TO_SIGN",
+    preparer: "reviewer@demo.test",
+    reviewer: "partner@demo.test",
+    preparedBy: "reviewer@demo.test",
+    reviewedBy: "partner@demo.test",
+  },
+];
+
+/** Demo jobs with deadlines generated by the real engine. Creates missing jobs only (idempotent). */
+async function seedEngagements(db: PrismaClient, users: Map<string, string>, clientIds: Map<string, string>) {
+  const partnerId = users.get("partner@demo.test")!;
+  const now = new Date();
+  for (const job of DEMO_JOBS) {
+    const client = await db.client.findUniqueOrThrow({
+      where: { id: clientIds.get(job.client)! },
+      include: { jurisdiction: { include: { holidays: true } } },
+    });
+    const formType = await db.taxFormType.findFirstOrThrow({
+      where: { jurisdictionId: client.jurisdictionId, code: job.form },
+      include: { deadlineRules: true },
+    });
+    const key = { clientId: client.id, formTypeId: formType.id, taxYear: job.taxYear };
+    if (await db.engagement.findUnique({ where: { clientId_formTypeId_taxYear: key } })) continue;
+
+    const period = defaultPeriod({
+      basis: formType.periodBasis,
+      taxYear: job.taxYear,
+      taxYearEnd: {
+        month: client.jurisdiction.personalTaxYearEndMonth,
+        day: client.jurisdiction.personalTaxYearEndDay,
+      },
+      fiscalYearEnd:
+        client.fiscalYearEndMonth && client.fiscalYearEndDay
+          ? { month: client.fiscalYearEndMonth, day: client.fiscalYearEndDay }
+          : null,
+    })!;
+    const today = todayIn(client.jurisdiction.timezone);
+    const holidays = new Set(client.jurisdiction.holidays.map((h) => toIsoDate(h.date)));
+    const filed = job.status === "FILED" || job.status === "CLOSED";
+    const deadlines = generateDeadlines(
+      formType.deadlineRules,
+      { periodEnd: period.periodEnd, taxYear: job.taxYear },
+      holidays,
+    ).map((d) => {
+      const done = filed ? d.kind === "FILING" || d.dueDate < today : !job.keepOverdue && d.dueDate < today;
+      return {
+        ruleId: d.ruleId,
+        name: d.name,
+        kind: d.kind,
+        originalDueDate: d.dueDate,
+        dueDate: d.dueDate,
+        ...(done ? { status: "COMPLETED" as const, completedAt: now } : {}),
+      };
+    });
+    const id = (email?: string) => (email ? users.get(email)! : undefined);
+    await db.engagement.create({
+      data: {
+        ...key,
+        ...period,
+        name: defaultEngagementName(formType.code, period.periodStart, period.periodEnd),
+        status: job.status,
+        preparerId: id(job.preparer),
+        reviewerId: id(job.reviewer),
+        partnerId,
+        preparedById: id(job.preparedBy),
+        preparedAt: job.preparedBy ? now : undefined,
+        reviewedById: id(job.reviewedBy),
+        reviewedAt: job.reviewedBy ? now : undefined,
+        filedAt: filed ? now : undefined,
+        filingReference: filed ? "DEMO-0001" : undefined,
+        deadlines: { create: deadlines },
+        statusChanges: { create: { toStatus: job.status, changedById: partnerId, comment: "Demo data" } },
+      },
+    });
+  }
 }
