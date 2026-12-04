@@ -33,8 +33,9 @@ Mailpit UI: http://localhost:8025 · MinIO S3 API: http://localhost:9000
   automation: Prisma blocks it for AI agents, and tests are written not to need an empty DB.
 - `pnpm setup` is a pnpm built-in (edits PATH); the project script is `pnpm db:setup`.
 
-Demo logins (password = `SEED_PASSWORD` in .env): partner@demo.test (MFA pre-enrolled with
-`E2E_TOTP_SECRET`), preparer@demo.test / admin@demo.test (enrol MFA on first login),
+Demo logins (password = `SEED_PASSWORD` in .env): partner@demo.test and reviewer@demo.test (MFA
+pre-enrolled with `E2E_TOTP_SECRET`; two people so sign-off can be demoed), preparer@demo.test /
+admin@demo.test (enrol MFA on first login),
 client.smith@demo.test (John Smith + Smith Trading Ltd), client.jones@demo.test (Jones Family Trust).
 
 ## Version notes (newer than most training data)
@@ -79,7 +80,7 @@ Request flow: **UI → server action / route handler → service → Prisma**.
 
 UI: a link styled as a button is `<Link className={buttonVariants(...)}>`, not `<Button render={<Link/>}>`
 (Base UI buttons must render a native `<button>`).
-E2E staff sign-in: use `signInPartner`/`freshTotp` from `tests/e2e/helpers.ts` (TOTP replay protection
+E2E staff sign-in: use `signInStaff`/`signInPartner`/`freshTotp` from `tests/e2e/helpers.ts` (TOTP replay protection
 rejects a second login in the same 30s step).
 
 ## Security conventions (non-negotiable)
@@ -101,7 +102,15 @@ rejects a second login in the same 30s step).
   Never branch on a jurisdiction code in application code.
 - Money: integer minor units (`*Cents`). Dates without time: `@db.Date`.
 - Invoice "Overdue" and deadline "overdue" are computed, not stored.
-- Engagement sign-off: reviewer must differ from preparer.
+- Engagement sign-off: reviewer must differ from preparer. Pipeline rules live in
+  `features/engagements/workflow.ts` (pure; the board and the service share them): moving into
+  In review IS the preparer sign-off, into Ready to sign IS the reviewer sign-off; moving back clears
+  them; filing completes FILING deadlines. Status changes compare-and-set on the old status.
+- Deadlines come from `features/deadlines/engine.ts` (pure, data-driven; month ends stay month ends).
+  `taxYear` = calendar year the period ends in (UK 2025/26 = 2026); the period comes from
+  `TaxFormType.periodBasis` (TAX_YEAR or the client's ACCOUNTING_PERIOD). "Today" = `firmToday()`
+  (`FIRM_TIMEZONE`). Granted extensions move `dueDate`; `originalDueDate` keeps the rule date.
+- Dates: `src/lib/dates.ts` (UTC-midnight Dates). Never use local-time Date methods for `@db.Date`.
 
 ## Role matrix (default)
 | | Partner | Preparer | Admin | Client |
