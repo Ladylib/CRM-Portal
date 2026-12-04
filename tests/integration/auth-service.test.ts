@@ -37,7 +37,10 @@ describe("authenticate", () => {
   it("rejects unknown users and wrong passwords with the same reason", async () => {
     const u = await makeUser();
     expect(await authenticate({ email: "nobody@test.test", password: "x" })).toEqual({ ok: false, reason: "invalid" });
-    expect(await authenticate({ email: u.email, password: "wrong-password" })).toEqual({ ok: false, reason: "invalid" });
+    expect(await authenticate({ email: u.email, password: "wrong-password" })).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
   });
 
   it("rejects deactivated users even with the right password", async () => {
@@ -56,12 +59,18 @@ describe("authenticate", () => {
   describe("with MFA enrolled", () => {
     it("requires a second factor after a correct password", async () => {
       const u = await makeUser({ mfaSecret: createTotpSecret() });
-      expect(await authenticate({ email: u.email, password: TEST_PASSWORD })).toEqual({ ok: false, reason: "mfa_required" });
+      expect(await authenticate({ email: u.email, password: TEST_PASSWORD })).toEqual({
+        ok: false,
+        reason: "mfa_required",
+      });
     });
 
     it("does not reveal MFA status for a wrong password", async () => {
       const u = await makeUser({ mfaSecret: createTotpSecret() });
-      expect(await authenticate({ email: u.email, password: "wrong-password" })).toEqual({ ok: false, reason: "invalid" });
+      expect(await authenticate({ email: u.email, password: "wrong-password" })).toEqual({
+        ok: false,
+        reason: "invalid",
+      });
     });
 
     it("accepts a valid TOTP once and rejects replay", async () => {
@@ -69,12 +78,17 @@ describe("authenticate", () => {
       const u = await makeUser({ mfaSecret: secret });
       const otp = currentTotp(secret);
       expect((await authenticate({ email: u.email, password: TEST_PASSWORD, otp })).ok).toBe(true);
-      expect(await authenticate({ email: u.email, password: TEST_PASSWORD, otp })).toEqual({ ok: false, reason: "mfa_invalid" });
+      expect(await authenticate({ email: u.email, password: TEST_PASSWORD, otp })).toEqual({
+        ok: false,
+        reason: "mfa_invalid",
+      });
     });
 
     it("rejects a wrong code", async () => {
       const u = await makeUser({ mfaSecret: createTotpSecret() });
-      expect(await authenticate({ email: u.email, password: TEST_PASSWORD, otp: "000000" })).toMatchObject({ ok: false });
+      expect(await authenticate({ email: u.email, password: TEST_PASSWORD, otp: "000000" })).toMatchObject({
+        ok: false,
+      });
     });
   });
 });
@@ -94,12 +108,17 @@ describe("MFA enrolment", () => {
 
     const code = recoveryCodes[0]!;
     expect((await authenticate({ email: u.email, password: TEST_PASSWORD, otp: code })).ok).toBe(true);
-    expect(await authenticate({ email: u.email, password: TEST_PASSWORD, otp: code })).toEqual({ ok: false, reason: "mfa_invalid" });
+    expect(await authenticate({ email: u.email, password: TEST_PASSWORD, otp: code })).toEqual({
+      ok: false,
+      reason: "mfa_invalid",
+    });
   });
 
   it("cannot be restarted once enabled (prevents silent MFA takeover)", async () => {
     const u = await makeUser({ mfaSecret: createTotpSecret() });
-    await expect(beginMfaEnrolment({ userId: u.id, role: u.role, email: u.email, name: u.name })).rejects.toThrow(/already/);
+    await expect(beginMfaEnrolment({ userId: u.id, role: u.role, email: u.email, name: u.name })).rejects.toThrow(
+      /already/,
+    );
   });
 });
 
@@ -142,16 +161,16 @@ describe("user administration", () => {
 
   it("forbids preparers from inviting users", async () => {
     const prep = await makeUser({ role: "PREPARER" });
-    await expect(inviteStaffUser(staffCtx(prep), { email: "x@test.test", name: "X", role: "PREPARER" })).rejects.toThrow(
-      ForbiddenError,
-    );
+    await expect(
+      inviteStaffUser(staffCtx(prep), { email: "x@test.test", name: "X", role: "PREPARER" }),
+    ).rejects.toThrow(ForbiddenError);
   });
 
   it("only partners can invite partners", async () => {
     const admin = await makeUser({ role: "ADMIN" });
-    await expect(inviteStaffUser(staffCtx(admin), { email: "p@test.test", name: "P", role: "PARTNER" })).rejects.toThrow(
-      ValidationError,
-    );
+    await expect(
+      inviteStaffUser(staffCtx(admin), { email: "p@test.test", name: "P", role: "PARTNER" }),
+    ).rejects.toThrow(ValidationError);
   });
 
   it("deactivation revokes sessions; admins can't touch partners; nobody can touch themselves", async () => {

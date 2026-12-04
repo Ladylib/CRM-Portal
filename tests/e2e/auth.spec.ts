@@ -1,16 +1,5 @@
-import "dotenv/config";
-import { expect, test, type Page } from "@playwright/test";
-import { generateSync } from "otplib";
-
-const PASSWORD = process.env.SEED_PASSWORD!;
-const TOTP_SECRET = process.env.E2E_TOTP_SECRET!;
-
-async function signIn(page: Page, path: string, email: string) {
-  await page.goto(path);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
+import { expect, test } from "@playwright/test";
+import { freshTotp, submitPassword as signIn } from "./helpers";
 
 test("unauthenticated visitors are sent to the right login page", async ({ page }) => {
   await page.goto("/dashboard");
@@ -32,7 +21,7 @@ test("staff sign in with password + TOTP and reach the dashboard", async ({ page
   await signIn(page, "/login", "partner@demo.test");
   const code = page.getByLabel("Authentication code");
   await expect(code).toBeFocused();
-  await code.fill(generateSync({ secret: TOTP_SECRET }));
+  await code.fill(await freshTotp());
   await page.getByRole("button", { name: "Verify" }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);

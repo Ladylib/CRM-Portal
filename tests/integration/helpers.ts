@@ -35,3 +35,59 @@ export function tokenFromMail(text: string): string {
   if (!m) throw new Error("no token in mail");
   return m[1]!;
 }
+
+// ───────────────────────── Phase 2 helpers ─────────────────────────
+
+import type { ClientType } from "@/generated/prisma/enums";
+import type { ClientContext } from "@/server/authz/guards";
+import { gb } from "../../prisma/seed/jurisdictions/gb";
+import { upsertJurisdiction } from "../../prisma/seed/jurisdictions";
+
+let jurisdictionId: string | undefined;
+
+/** The seeded GB jurisdiction (idempotent upsert from the real data file). */
+export async function gbJurisdictionId(): Promise<string> {
+  jurisdictionId ??= (await upsertJurisdiction(db, gb)).id;
+  return jurisdictionId;
+}
+
+/** A random valid 10-digit UTR. */
+export function randomUtr(): string {
+  return String(Math.floor(1e9 + Math.random() * 9e9));
+}
+
+/** Unique marker to keep search assertions independent of other tests' data. */
+export function uniq(prefix = "T"): string {
+  return `${prefix}${randomUUID().slice(0, 8)}`;
+}
+
+/** Inserts a client directly (bypassing the service) for test setup. */
+export async function makeClient(opts: { type?: ClientType; name?: string; status?: "ACTIVE" | "ARCHIVED" } = {}) {
+  const type = opts.type ?? "INDIVIDUAL";
+  const name = opts.name ?? uniq("Client ");
+  return db.client.create({
+    data: {
+      type,
+      displayName: name,
+      legalName: type === "INDIVIDUAL" ? null : name,
+      firstName: type === "INDIVIDUAL" ? name : null,
+      lastName: type === "INDIVIDUAL" ? "Test" : null,
+      status: opts.status ?? "ACTIVE",
+      jurisdictionId: await gbJurisdictionId(),
+    },
+  });
+}
+
+/** A portal user linked to the given clients, plus its auth context. */
+export async function makePortalUser(clientIds: string[]): Promise<ClientContext> {
+  const user = await makeUser({ role: "CLIENT" });
+  const granter = await makeUser({ role: "PARTNER" });
+  await db.clientPortalAccess.createMany({
+    data: clientIds.map((clientId) => ({ userId: user.id, clientId, grantedById: granter.id })),
+  });
+  return { kind: "client", userId: user.id, role: "CLIENT", name: user.name, email: user.email, clientIds };
+}
+
+export async function makeStaff(role: "PARTNER" | "PREPARER" | "ADMIN" = "PREPARER", name?: string) {
+  return staffCtx(await makeUser({ role, name }));
+}
