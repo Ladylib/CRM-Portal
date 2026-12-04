@@ -14,8 +14,7 @@ Requirements: Node 24+, pnpm, Docker Desktop.
 cp .env.example .env        # replace the secrets (see comments in the file)
 docker compose up -d
 pnpm install
-pnpm db:deploy
-pnpm db:seed
+pnpm db:setup         # migrations, storage bucket (encrypted), seed
 pnpm dev
 ```
 

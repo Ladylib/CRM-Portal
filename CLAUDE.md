@@ -16,18 +16,22 @@ Single firm per deployment. MVP built in phases; see "Phases" below and BACKLOG.
 
 ## Commands
 ```
-docker compose up -d                # postgres, postgres-test (:5433), minio (+init), mailpit (app: --profile app)
+docker compose up -d                # postgres, postgres-test (:5433, in-memory), minio, mailpit (app: --profile app)
 pnpm install                        # runs prisma generate
 cp .env.example .env                # then generate real secrets for AUTH_SECRET / *_KEY
-pnpm db:deploy && pnpm db:seed      # or pnpm db:migrate while developing schema
+pnpm db:setup                       # migrate deploy + storage:init (bucket, SSE) + seed
 pnpm dev                            # http://localhost:3000 (staff), /portal (clients)
 pnpm lint && pnpm typecheck         # typecheck runs `next typegen` first (LayoutProps/PageProps)
 pnpm test:unit                      # no services needed
-pnpm test:integration               # resets + uses postgres-test on :5433
-pnpm test:e2e                       # resets + seeds postgres-test, dev server on :3100 (.next-e2e)
+pnpm test:integration               # migrates (non-destructive) + uses postgres-test on :5433
+pnpm test:e2e                       # migrates + seeds postgres-test, dev server on :3100 (.next-e2e)
 pnpm check                          # lint + typecheck + all vitest
 ```
-Mailpit UI: http://localhost:8025 · MinIO console: http://localhost:9001
+Mailpit UI: http://localhost:8025 · MinIO S3 API: http://localhost:9000
+
+- Clean test DB: `docker compose restart postgres-test` (tmpfs). Don't use `migrate reset` from
+  automation: Prisma blocks it for AI agents, and tests are written not to need an empty DB.
+- `pnpm setup` is a pnpm built-in (edits PATH); the project script is `pnpm db:setup`.
 
 Demo logins (password = `SEED_PASSWORD` in .env): partner@demo.test (MFA pre-enrolled with
 `E2E_TOTP_SECRET`), preparer@demo.test / admin@demo.test (enrol MFA on first login),
@@ -41,7 +45,13 @@ client.smith@demo.test (John Smith + Smith Trading Ltd), client.jones@demo.test 
   `src/generated/prisma` (import from `@/generated/prisma/client` / `.../enums`); uses the
   `@prisma/adapter-pg` driver adapter. Pinned to 7.10.x (npm `latest` is an 8.0 RC).
 - **Auth.js v5 beta**, **Zod 4** (`z.email()`, `{ error }`), **otplib 13** (functional API),
-  **Vitest 5** (`test.projects`). Node 26 locally (Prisma warns but works); Dockerfile uses Node 24.
+  **Vitest 5** (`test.projects`, `vitest.config.mts`). Node 26 locally (Prisma warns but works);
+  Dockerfile uses Node 24.
+- **MinIO** no longer publishes images; compose uses `cgr.dev/chainguard/minio` (distroless, no
+  console or `mc`), so bucket creation + default encryption is `scripts/storage-init.ts`.
+- Login redirects once, straight to the role's home (`postLoginPath`): chained redirects inside a
+  server action leave the browser URL stale. Login inputs are controlled because React 19 resets
+  uncontrolled fields after a form action (breaks the MFA code step).
 - New migrations: `pnpm db:migrate --name x` with Docker up. Hand-written SQL migrations
   (triggers, extensions) live alongside, e.g. `20261204000100_audit_append_only`.
 
