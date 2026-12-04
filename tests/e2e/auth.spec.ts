@@ -50,7 +50,7 @@ test("clients see only their own accounts and cannot reach staff pages", async (
   await signIn(page, "/portal/login", "client.smith@demo.test");
   await expect(page).toHaveURL(/\/portal$/);
 
-  const accounts = page.getByRole("region", { name: "Your accounts" });
+  const accounts = page.getByRole("region", { name: "Your returns" });
   await expect(accounts).toContainText("John Smith");
   await expect(accounts).toContainText("Smith Trading Ltd");
   await expect(page.getByText("Jones Family Trust")).toHaveCount(0);
