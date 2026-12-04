@@ -15,5 +15,6 @@ Object.assign(process.env, {
   S3_SECRET_ACCESS_KEY: "test",
   STORAGE_DRIVER: "memory",
   ESIGN_WEBHOOK_SECRET: "test-esign-webhook-secret-0123456789abcdef",
+  PAYMENTS_WEBHOOK_SECRET: "test-payments-webhook-secret-0123456789abc",
   LOG_LEVEL: "silent",
 });

@@ -1,8 +1,6 @@
 import { z } from "zod";
 
-const base64Key = z
-  .string()
-  .refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 bytes, base64-encoded");
+const base64Key = z.string().refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 bytes, base64-encoded");
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -23,6 +21,18 @@ const EnvSchema = z.object({
   ESIGN_PROVIDER: z.enum(["stub"]).default("stub"),
   /** HMAC key the e-signature provider signs webhooks with. Webhooks are refused while unset. */
   ESIGN_WEBHOOK_SECRET: z.string().min(32).optional(),
+  PAYMENTS_PROVIDER: z.enum(["stub"]).default("stub"),
+  /** HMAC key the payment provider signs webhooks with. Webhooks are refused while unset. */
+  PAYMENTS_WEBHOOK_SECRET: z.string().min(32).optional(),
+  // Billing: shown on invoices. Tax is one rate per invoice (basis points: 2000 = 20%).
+  FIRM_NAME: z.string().default("Demo Accountancy LLP"),
+  /** Address lines separated by "|". */
+  FIRM_ADDRESS: z.string().default("1 High Street|London|EC1A 1AA"),
+  FIRM_TAX_NUMBER: z.string().optional(),
+  BILLING_CURRENCY: z.string().length(3).default("GBP"),
+  BILLING_TAX_LABEL: z.string().default("VAT"),
+  BILLING_TAX_RATE_BPS: z.coerce.number().int().min(0).max(10_000).default(2000),
+  BILLING_PAYMENT_TERMS_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().default(1025),
   MAIL_FROM: z.string().default("CRM Portal <no-reply@crm.localhost>"),

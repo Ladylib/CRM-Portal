@@ -703,7 +703,8 @@ enum PaymentStatus {
 
 model Invoice {
   id              String            @id @default(cuid())
-  number          String            @unique
+  /// Display-only, assigned when the invoice is sent (INV-2026-0001); drafts have none.
+  number          String?           @unique
   clientId        String
   engagementId    String?
   status          InvoiceStatus     @default(DRAFT)
@@ -730,6 +731,12 @@ model Invoice {
 
   @@index([clientId, status])
   @@index([status, dueDate])
+}
+
+/// Sequential invoice numbers per issue year, incremented atomically when an invoice is sent.
+model InvoiceCounter {
+  year       Int @id
+  lastNumber Int @default(0)
 }
 
 model InvoiceLineItem {
