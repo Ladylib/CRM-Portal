@@ -8,7 +8,7 @@ import { loadJob } from "./access";
 /** Client records the portal user is linked to. Scoped by ctx.clientIds; never by input. */
 export function listMyClients(ctx: ClientContext) {
   return db.client.findMany({
-    where: { ...clientScope(ctx), status: { not: "ARCHIVED" } },
+    where: { AND: [clientScope(ctx), { status: { not: "ARCHIVED" } }] },
     select: { id: true, displayName: true },
     orderBy: { displayName: "asc" },
   });
@@ -42,7 +42,7 @@ export async function listMyJobs(ctx: ClientContext) {
 export async function getMyJob(ctx: ClientContext, engagementId: string) {
   await loadJob(ctx, engagementId);
   const job = await db.engagement.findFirst({
-    where: { id: engagementId, ...engagementScope(ctx) },
+    where: { AND: [{ id: engagementId }, engagementScope(ctx)] },
     select: {
       id: true,
       name: true,
@@ -70,7 +70,7 @@ export async function getMyJob(ctx: ClientContext, engagementId: string) {
 /** A linked client, for the portal's documents page. */
 export async function getMyClient(ctx: ClientContext, clientId: string) {
   const client = await db.client.findFirst({
-    where: { id: clientId, ...clientScope(ctx), status: { not: "ARCHIVED" } },
+    where: { AND: [{ id: clientId }, clientScope(ctx), { status: { not: "ARCHIVED" } }] },
     select: { id: true, displayName: true },
   });
   if (!client) throw new NotFoundError("Client");

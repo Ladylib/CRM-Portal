@@ -246,7 +246,7 @@ export async function listJobDocuments(ctx: AuthContext, engagementId: string) {
   assertJobFeature(ctx, "read");
   await loadJob(ctx, engagementId);
   return db.document.findMany({
-    where: { engagementId, ...documentScope(ctx) },
+    where: { AND: [{ engagementId }, documentScope(ctx)] },
     orderBy: [{ createdAt: "desc" }],
     select: documentSelect,
   });
@@ -256,12 +256,14 @@ export async function listJobDocuments(ctx: AuthContext, engagementId: string) {
 export async function listClientDocuments(ctx: AuthContext, clientId: string) {
   assertJobFeature(ctx, "read");
   const client = await db.client.findFirst({
-    where: { id: clientId, ...clientScope(ctx), ...(ctx.kind === "client" ? { status: { not: "ARCHIVED" } } : {}) },
+    where: {
+      AND: [{ id: clientId }, clientScope(ctx), ctx.kind === "client" ? { status: { not: "ARCHIVED" } } : {}],
+    },
     select: { id: true },
   });
   if (!client) throw new NotFoundError("Client");
   return db.document.findMany({
-    where: { clientId, ...documentScope(ctx) },
+    where: { AND: [{ clientId }, documentScope(ctx)] },
     orderBy: [{ taxYear: { sort: "desc", nulls: "last" } }, { category: { sortOrder: "asc" } }, { createdAt: "desc" }],
     select: documentSelect,
   });
@@ -288,7 +290,7 @@ export function groupDocuments<T extends { taxYear: number | null; category: { n
 export async function issueDownloadUrl(ctx: AuthContext, documentId: string) {
   assertJobFeature(ctx, "read");
   const doc = await db.document.findFirst({
-    where: { id: documentId, ...documentScope(ctx) },
+    where: { AND: [{ id: documentId }, documentScope(ctx)] },
     select: { id: true, clientId: true, storageKey: true, scanStatus: true },
   });
   if (!doc) throw new NotFoundError("Document");

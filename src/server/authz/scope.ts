@@ -2,6 +2,9 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { AuthContext } from "./guards";
 
 /**
+ * Combine scopes with other filters using `AND: [filter, scope]`, never by spreading: a spread
+ * scope and a filter on the same field (`id`, `clientId`) silently overwrite each other.
+ *
  * Record-level scoping for anything client-owned. Every query a CLIENT-role user can reach must
  * include this in its `where`, so a forged ID can never return another client's data.
  * Staff get an empty filter (role permissions are checked separately).

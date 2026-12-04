@@ -21,7 +21,7 @@ export function assertJobFeature(ctx: AuthContext, mode: "read" | "write") {
 /** A job the user may reach, or NotFound (also for other clients' jobs, to avoid ID probing). */
 export async function loadJob(ctx: AuthContext, engagementId: string, tx: DbTx = db) {
   const job = await tx.engagement.findFirst({
-    where: { id: engagementId, ...engagementScope(ctx) },
+    where: { AND: [{ id: engagementId }, engagementScope(ctx)] },
     select: {
       id: true,
       name: true,
