@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { FormField } from "@/components/form-field";
 import { FormMessage } from "@/components/form-message";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { ActionState } from "@/server/action";
 import { beginMfaAction, confirmMfaAction, type MfaSetupData } from "../server/actions";
 
@@ -32,7 +32,7 @@ export function MfaSetup() {
             <li key={c}>{c}</li>
           ))}
         </ul>
-        <Button render={<Link href="/dashboard" />}>I&apos;ve saved my codes — continue</Button>
+        <Link href="/dashboard" className={buttonVariants()}>I&apos;ve saved my codes — continue</Link>
       </div>
     );
   }

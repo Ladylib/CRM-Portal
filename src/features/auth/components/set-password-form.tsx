@@ -5,7 +5,7 @@ import { useActionState, useSyncExternalStore } from "react";
 import { FormField } from "@/components/form-field";
 import { FormMessage } from "@/components/form-message";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { ActionState } from "@/server/action";
 import { acceptInviteAction, resetPasswordAction } from "../server/actions";
 
@@ -33,7 +33,7 @@ export function SetPasswordForm({ mode, loginHref }: { mode: "reset" | "invite";
     return (
       <div className="grid gap-4">
         <FormMessage state={state} />
-        <Button render={<Link href={loginHref} />}>Go to sign in</Button>
+        <Link href={loginHref} className={buttonVariants()}>Go to sign in</Link>
       </div>
     );
   }
