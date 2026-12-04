@@ -34,7 +34,9 @@ export async function ensureBucket(bucket = env().S3_BUCKET): Promise<{ created:
   await s3().send(
     new PutBucketEncryptionCommand({
       Bucket: bucket,
-      ServerSideEncryptionConfiguration: { Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] },
+      ServerSideEncryptionConfiguration: {
+        Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }],
+      },
     }),
   );
   const enc = await s3().send(new GetBucketEncryptionCommand({ Bucket: bucket }));

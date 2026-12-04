@@ -106,3 +106,31 @@ export async function gbFormTypeId(code: string): Promise<string> {
   const jurisdictionId = await gbJurisdictionId();
   return (await db.taxFormType.findUniqueOrThrow({ where: { jurisdictionId_code: { jurisdictionId, code } } })).id;
 }
+
+// ───────────────────────── Phase 4 helpers ─────────────────────────
+
+import { CreateEngagementSchema } from "@/features/engagements/schemas";
+import { createEngagement } from "@/features/engagements/server/service";
+
+/** A document category by code (reference data; upserted so tests don't depend on the seed). */
+export async function categoryId(code = "OTHER"): Promise<string> {
+  return (await db.documentCategory.upsert({ where: { code }, create: { code, name: code }, update: {} })).id;
+}
+
+/** A client with an SA100 2026 job, created through the service by (and assigned to) a fresh preparer. */
+export async function makeJob(opts: { clientId?: string; staff?: StaffContext } = {}) {
+  const staff = opts.staff ?? (await makeStaff("PREPARER"));
+  const clientId = opts.clientId ?? (await makeClient()).id;
+  const input = CreateEngagementSchema.parse({
+    clientId,
+    formTypeId: await gbFormTypeId("SA100"),
+    taxYear: "2026",
+    preparerId: staff.userId,
+  });
+  const { id } = await createEngagement(staff, input);
+  return { id, clientId, staff };
+}
+
+export function pdfFile(name = "statement.pdf", extra = "") {
+  return new File([`%PDF-1.7\n${extra}\n%%EOF`], name, { type: "application/pdf" });
+}
